@@ -57,6 +57,8 @@ class CreateNitsTable extends Migration
             $table->longText('observaciones')->nullable();
             $table->string('email_1', 250)->nullable();
             $table->string('email_2', 250)->nullable();
+            $table->boolean('notificacion_email')->default(true);
+            $table->boolean('notificacion_whatsapp')->default(false);
             $table->integer('created_by')->nullable();
             $table->integer('updated_by')->nullable();
             $table->timestamps();
