@@ -802,20 +802,22 @@ function changeConceptoGasto(idGasto) {
         }
     }
     //RETENCION
-    if (!responsabilidadesGasto.includes('5') && data.cuenta_retencion_declarante && data.cuenta_retencion_declarante.impuesto) {
-        var existe = retencionesGasto.findIndex(item => item.id_retencion == data.cuenta_retencion_declarante.impuesto.id);
-        if (!existe || existe < 0) {
-            retencionesGasto.push({
-                cuenta: data.cuenta_retencion_declarante.cuenta,
-                nombre: data.cuenta_retencion_declarante.nombre,
-                id_retencion: data.cuenta_retencion_declarante.impuesto.id,
-                porcentaje: parseFloat(data.cuenta_retencion_declarante.impuesto.porcentaje),
-                base: parseFloat(data.cuenta_retencion_declarante.impuesto.base),
-                total_uvt: parseFloat(data.cuenta_retencion_declarante.impuesto.total_uvt),
-            });
+    if (!responsabilidadesGasto.includes('5')) {
+        if (data.cuenta_retencion_declarante && data.cuenta_retencion_declarante.impuesto) {
+            var existe = retencionesGasto.findIndex(item => item.id_retencion == data.cuenta_retencion_declarante.impuesto.id);
+            if (!existe || existe < 0) {
+                retencionesGasto.push({
+                    cuenta: data.cuenta_retencion_declarante.cuenta,
+                    nombre: data.cuenta_retencion_declarante.nombre,
+                    id_retencion: data.cuenta_retencion_declarante.impuesto.id,
+                    porcentaje: parseFloat(data.cuenta_retencion_declarante.impuesto.porcentaje),
+                    base: parseFloat(data.cuenta_retencion_declarante.impuesto.base),
+                    total_uvt: parseFloat(data.cuenta_retencion_declarante.impuesto.total_uvt),
+                });
+            }
         }
     } else if (data.cuenta_retencion && data.cuenta_retencion.impuesto) {
-
+        console.log('else if');
         var existe = retencionesGasto.findIndex(item => item.id_retencion == data.cuenta_retencion.impuesto.id);
 
         if (!existe || existe < 0) {
@@ -2074,19 +2076,18 @@ function addRowGastosData(detalle, nit) {
                 });
             }
         }
-    } else {
-        if (detalle.cuenta_retencion && detalle.cuenta_retencion.impuesto) {
-            var existe = retencionesGasto.findIndex(item => item.id_retencion == detalle.cuenta_retencion.impuesto.id);
-            if (!existe || existe < 0) {
-                retencionesGasto.push({
-                    cuenta: detalle.cuenta_retencion.cuenta,
-                    nombre: detalle.cuenta_retencion.nombre,
-                    id_retencion: detalle.cuenta_retencion.impuesto.id,
-                    porcentaje: parseFloat(detalle.cuenta_retencion.impuesto.porcentaje),
-                    base: parseFloat(detalle.cuenta_retencion.impuesto.base),
-                    total_uvt: parseFloat(detalle.cuenta_retencion.impuesto.total_uvt),
-                });
-            }
+    } else if (detalle.cuenta_retencion && detalle.cuenta_retencion.impuesto){
+        console.log('else');
+        var existe = retencionesGasto.findIndex(item => item.id_retencion == detalle.cuenta_retencion.impuesto.id);
+        if (!existe || existe < 0) {
+            retencionesGasto.push({
+                cuenta: detalle.cuenta_retencion.cuenta,
+                nombre: detalle.cuenta_retencion.nombre,
+                id_retencion: detalle.cuenta_retencion.impuesto.id,
+                porcentaje: parseFloat(detalle.cuenta_retencion.impuesto.porcentaje),
+                base: parseFloat(detalle.cuenta_retencion.impuesto.base),
+                total_uvt: parseFloat(detalle.cuenta_retencion.impuesto.total_uvt),
+            });
         }
     }
     
