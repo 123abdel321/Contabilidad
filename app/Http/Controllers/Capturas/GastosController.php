@@ -846,8 +846,8 @@ class GastosController extends Controller
     {
         
         $this->calcularTotales($request->get('gastos'), $request->get('id_proveedor'), $request->get('calcula_retencion'));
-        $this->calcularFormasPago($request->get('pagos'));
 
+        $this->calcularFormasPago($request->get('pagos'));
         $gasto = ConGastos::create([
             'id_concepto' => $request->get('id_concepto'),
             'id_proveedor' => $request->get('id_proveedor'),
@@ -902,7 +902,7 @@ class GastosController extends Controller
         // PASO 2: elegir la retención de mayor porcentaje aplicable
         $this->seleccionarRetencionAplicable($subtotalGeneral);
         $ctx->porcentajeRetencion = $this->totalesFactura['porcentaje_rete_fuente'];
-
+        
         // PASO 3: calcular y acumular por gasto
         foreach ($gastos as $gasto) {
             $gasto = (object)$gasto;
@@ -998,6 +998,7 @@ class GastosController extends Controller
 
         $valorRetencion = ($ctx->calculaRetencion && $ctx->porcentajeRetencion)
             ? $baseRetencion * ($ctx->porcentajeRetencion / 100) : 0;
+
         $valorReteIca = $porcentajeReteIca ? $baseReteIca * ($porcentajeReteIca / 1000) : 0;
         $ivaGasto     = $porcentajeIva     ? $baseIva     * ($porcentajeIva / 100)         : 0;
 
@@ -1037,7 +1038,7 @@ class GastosController extends Controller
         }
 
         $baseSinIva = $subtotalGasto - $noValorIva;
-        return [$baseSinIva, $baseSinIva, $subtotalGasto, $porcentajeIva];
+        return [$subtotalGasto, $baseSinIva, $subtotalGasto, $porcentajeIva];
     }
 
     private function acumularTotales(object $calculo): void
