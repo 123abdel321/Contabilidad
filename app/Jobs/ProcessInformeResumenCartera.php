@@ -56,6 +56,7 @@ use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
         try {
             $this->addCuentasOrden();
+            // dd($this->cuentas_orden);
             if ($this->request['id_nit']) {
                 $this->addCuentasMeses();
                 $this->addAbonosMeses();
@@ -447,7 +448,7 @@ use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
             ->leftJoin('plan_cuentas AS PC', 'DG.id_cuenta', 'PC.id')
             ->leftJoin('plan_cuentas_tipos AS PCT', 'DG.id_cuenta', 'PCT.id_cuenta')
             ->when($this->request['ubicaciones'], function ($query) {
-                $query->whereNotNull('N.apartamentos');
+                // $query->whereNotNull('N.apartamentos');
             })
             ->when(!$this->request['proveedor'], function ($query) {
                 $query->where(function ($q) {
@@ -546,7 +547,7 @@ use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
             'saldo_final' => 0,
             'saldo_anterior' => 0,
             'dias_mora' => $documento->dias_mora < 0 ? 0 : $documento->dias_mora, 
-            'ubicacion' => $documento->apartamentos,
+            'ubicacion' => $documento->apartamentos ?? '',
             'fecha_manual' => $documento->fecha_manual ? Carbon::parse($documento->fecha_manual)->format('Y-m-d') : null,
             'total_abono' => $totalAbono,
             'cuenta_1' => 0, 
