@@ -509,23 +509,100 @@ function toggleSidenavMaximoClose() {
 /* ============================================================
    LENGUAJE DATATABLE
    ============================================================ */
+const estilosVacio = `
+<style>
+    /* Referencia del ancho visible (área con scroll) */
+    .dataTables_scrollBody,
+    .dt-scroll-body,
+    .table-responsive { container-type: inline-size; }
+
+    /* Limpia la celda del mensaje (padding, bordes, hover, rayado) */
+    table.dataTable td.dataTables_empty,
+    table.dataTable td.dt-empty {
+        padding: 0 !important;
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+    table.dataTable tbody tr:hover > td.dataTables_empty,
+    table.dataTable tbody tr:hover > td.dt-empty { background: transparent !important; }
+
+    /* Contenedor: pegado a la izquierda, centrado en el área visible */
+    .dt-empty-state {
+        --dt-accent: 13 110 253;
+        position: sticky;
+        left: 0;
+        box-sizing: border-box;
+        width: min(100cqw, 100%);
+        padding: 64px 24px 72px;
+        text-align: center;
+        animation: dt-empty-in .35s ease-out both;
+    }
+    .dt-empty-state--search { --dt-accent: 100 116 139; }
+
+    /* Icono con halo de anillos concéntricos */
+    .dt-empty-icon {
+        width: 84px;
+        height: 84px;
+        margin: 0 auto 28px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(145deg, rgb(var(--dt-accent) / .16), rgb(var(--dt-accent) / .06));
+        box-shadow:
+            0 0 0 10px rgb(var(--dt-accent) / .06),
+            0 0 0 22px rgb(var(--dt-accent) / .03);
+    }
+    .dt-empty-icon i {
+        font-size: 30px;
+        color: rgb(var(--dt-accent));
+    }
+
+    /* Textos */
+    .dt-empty-state h4 {
+        margin: 0 0 8px;
+        font-size: 17px;
+        font-weight: 600;
+        letter-spacing: -.01em;
+        color: #212529;
+    }
+    .dt-empty-state p {
+        margin: 0 auto;
+        max-width: 320px;
+        font-size: 14px;
+        line-height: 1.55;
+        color: #6c757d;
+    }
+
+    @keyframes dt-empty-in {
+        from { opacity: 0; transform: translateY(8px); }
+        to   { opacity: 1; transform: translateY(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .dt-empty-state { animation: none; }
+    }
+</style>`;
+
 const lenguajeDatatable = {
     "sProcessing": "",
     "sLengthMenu": "Mostrar _MENU_ registros",
-    "sZeroRecords": `<div style="text-align: center; padding: 40px 20px;">
-        <div style="background: #f8f9fa; border-radius: 50%; width: 80px; height: 80px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 15px;">
-            <i class="fas fa-search" style="font-size: 32px; color: #6c757d;"></i>
-        </div>
-        <h4 style="color: #495057; margin: 0 0 8px 0; font-weight: 500;">Sin resultados</h4>
-        <p style="color: #6c757d; margin: 0; font-size: 14px;">Intenta con otros términos de búsqueda</p>
-    </div>`,
-    "sEmptyTable": `<div style="text-align: center; padding: 40px 20px;">
-        <div style="background: #e7f3ff; border-radius: 50%; width: 80px; height: 80px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 15px;">
-            <i class="fas fa-table" style="font-size: 32px; color: #007bff;"></i>
-        </div>
-        <h4 style="color: #495057; margin: 0 0 8px 0; font-weight: 500;">Tabla vacía</h4>
-        <p style="color: #6c757d; margin: 0; font-size: 14px;">No hay registros para mostrar en este momento</p>
-    </div>`,
+    "sZeroRecords": `${estilosVacio}
+        <div class="dt-empty-state dt-empty-state--search">
+            <div class="dt-empty-icon">
+                <i class="fas fa-search"></i>
+            </div>
+            <h4>Sin resultados</h4>
+            <p>No encontramos coincidencias. Prueba con otros términos de búsqueda.</p>
+        </div>`,
+    "sEmptyTable": `${estilosVacio}
+        <div class="dt-empty-state">
+            <div class="dt-empty-icon">
+                <i class="fas fa-table"></i>
+            </div>
+            <h4>Aún no hay registros</h4>
+            <p>Cuando haya información disponible, aparecerá aquí.</p>
+        </div>`,
     "sInfo": "Mostrando _START_ a _END_ de _TOTAL_ registros",
     "sInfoEmpty": "Mostrando 0 a 0 de 0 registros",
     "sInfoFiltered": "(filtrado de _MAX_ registros totales)",
