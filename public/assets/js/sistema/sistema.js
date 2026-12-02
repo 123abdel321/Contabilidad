@@ -534,7 +534,7 @@ const estilosVacio = `
         left: 0;
         box-sizing: border-box;
         width: min(100cqw, 100%);
-        padding: 64px 24px 72px;
+        padding: 40px 20px 40px;
         text-align: center;
         animation: dt-empty-in .35s ease-out both;
     }
@@ -542,8 +542,8 @@ const estilosVacio = `
 
     /* Icono con halo de anillos concéntricos */
     .dt-empty-icon {
-        width: 84px;
-        height: 84px;
+        width: 54px;
+        height: 54px;
         margin: 0 auto 28px;
         border-radius: 50%;
         display: flex;
