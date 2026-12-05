@@ -33,50 +33,65 @@ class ConceptoGastosController extends Controller
     public function generate (Request $request)
     {
         $draw = $request->get('draw');
-        $start = $request->get("start");
-        $rowperpage = $request->get("length");
+        $start = (int) $request->get("start");
+        $rowperpage = (int) $request->get("length");
 
-        $columnIndex_arr = $request->get('order');
-        $columnName_arr = $request->get('columns');
-        $order_arr = $request->get('order');
-        $search_arr = $request->get('search');
+        $columnIndex_arr = $request->get('order', []);
+        $columnName_arr = $request->get('columns', []);
+        $order_arr = $request->get('order', []);
+        $search_arr = $request->get('search', []);
 
-        $columnIndex = $columnIndex_arr[0]['column']; // Column index
-        $columnName = $columnName_arr[$columnIndex]['data']; // Column name
-        $columnSortOrder = $order_arr[0]['dir']; // asc or desc
-        $searchValue = $search_arr['value']; // Search value
+        $columnIndex = $columnIndex_arr[0]['column'] ?? 0;
+        $columnName = $columnName_arr[$columnIndex]['data'] ?? 'id';
+        $columnSortOrder = $order_arr[0]['dir'] ?? 'asc';
+        $searchValue = $search_arr['value'] ?? '';
 
-        $conceptosGastos = ConConceptoGastos::orderBy($columnName,$columnSortOrder)
-            ->with(
+        // Si la columna no es una columna real de la tabla, ordena por id
+        $sortableColumns = ['id', 'codigo', 'nombre', 'created_at', 'updated_at'];
+        if (!in_array($columnName, $sortableColumns)) {
+            $columnName = 'id';
+            $columnSortOrder = 'desc';
+        }
+
+        $baseQuery = ConConceptoGastos::with(
                 'cuenta_gasto.impuesto',
                 'cuenta_iva.impuesto',
                 'cuenta_retencion.impuesto',
                 'cuenta_retencion_declarante.impuesto',
                 'cuenta_reteica'
-            )
-            ->where('nombre', 'like', '%' .$searchValue . '%')
-            ->orWhere('codigo', 'like', '%' .$searchValue . '%')
+            );
+
+        $totalRecords = (clone $baseQuery)->count();
+
+        if (!empty($searchValue)) {
+            $baseQuery->where(function ($q) use ($searchValue) {
+                $q->where('nombre', 'like', '%' . $searchValue . '%')
+                ->orWhere('codigo', 'like', '%' . $searchValue . '%');
+            });
+        }
+
+        $filteredCount = (clone $baseQuery)->count();
+
+        $data = $baseQuery->orderBy($columnName, $columnSortOrder)
             ->select(
                 '*',
                 DB::raw("DATE_FORMAT(created_at, '%Y-%m-%d %T') AS fecha_creacion"),
                 DB::raw("DATE_FORMAT(updated_at, '%Y-%m-%d %T') AS fecha_edicion"),
                 'created_by',
                 'updated_by'
-            );
-            
-        $conceptosGastosTotals = $conceptosGastos->get();
-
-        $conceptosGastosPaginate = $conceptosGastos->skip($start)
-            ->take($rowperpage);
+            )
+            ->skip($start)
+            ->take($rowperpage)
+            ->get();
 
         return response()->json([
-            'success'=>	true,
+            'success' => true,
             'draw' => $draw,
-            'iTotalRecords' => $conceptosGastosTotals->count(),
-            'iTotalDisplayRecords' => $conceptosGastosTotals->count(),
-            'data' => $conceptosGastosPaginate->get(),
+            'iTotalRecords' => $totalRecords,
+            'iTotalDisplayRecords' => $filteredCount,
+            'data' => $data,
             'perPage' => $rowperpage,
-            'message'=> 'Conceptos de gasto generado con exito!'
+            'message' => 'Conceptos de gasto generado con exito!'
         ]);
     }
 

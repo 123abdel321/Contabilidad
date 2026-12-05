@@ -42,45 +42,45 @@ function conceptogastosInit() {
 
         },
         columns: [
-            {"data":'codigo'},
-            {"data":'nombre'},
+            {"data":'codigo', "name":'codigo'},
+            {"data":'nombre', "name":'nombre'},
             {
                 "data": function (row, type, set){
                     return getCuentaDataFormatConceptoGastos(row.cuenta_gasto);
-                }
+                }, "name":'cuenta_gasto', "orderable": false, "searchable": false
             },
             {
                 "data": function (row, type, set){
                     return getCuentaDataFormatConceptoGastos(row.cuenta_iva);
-                }
+                }, "name":'cuenta_iva', "orderable": false, "searchable": false
             },
             {
                 "data": function (row, type, set){
                     return getCuentaDataFormatConceptoGastos(row.cuenta_retencion);
-                }
+                }, "name":'cuenta_retencion', "orderable": false, "searchable": false
             },
             {
                 "data": function (row, type, set){
                     return getCuentaDataFormatConceptoGastos(row.cuenta_retencion_declarante);
-                }
+                }, "name":'cuenta_retencion_declarante', "orderable": false, "searchable": false
             },
             {
                 "data": function (row, type, set){
                     return getCuentaDataFormatConceptoGastos(row.cuenta_reteica);
-                }
+                }, "name":'cuenta_reteica', "orderable": false, "searchable": false
             },
             {"data": function (row, type, set){  
                 var html = '<div class="button-user" onclick="showUser('+row.created_by+',`'+row.fecha_creacion+'`,0)"><i class="fas fa-user icon-user"></i>&nbsp;'+row.fecha_creacion+'</div>';
                 if(!row.created_by && !row.fecha_creacion) return '';
                 if(!row.created_by) html = '<div class=""><i class="fas fa-user-times icon-user-none"></i>'+row.fecha_creacion+'</div>';
                 return html;
-            }},
+            }, "name":'created_by', "orderable": false, "searchable": false},
             {"data": function (row, type, set){
                 var html = '<div class="button-user" onclick="showUser('+row.updated_by+',`'+row.fecha_edicion+'`,0)"><i class="fas fa-user icon-user"></i>&nbsp;'+row.fecha_edicion+'</div>';
                 if(!row.updated_by && !row.fecha_edicion) return '';
                 if(!row.updated_by) html = '<div class=""><i class="fas fa-user-times icon-user-none"></i>'+row.fecha_edicion+'</div>';
                 return html;
-            }},
+            }, "name":'updated_by', "orderable": false, "searchable": false},
             {
                 "data": function (row, type, set){
                     var html = '';
@@ -88,7 +88,7 @@ function conceptogastosInit() {
                     if (eliminarConceptoGastos) html+= '<span id="deletegastos_'+row.id+'" href="javascript:void(0)" class="btn badge bg-gradient-danger drop-gastos" style="margin-bottom: 0rem !important">Eliminar</span>&nbsp';
                     if (crearConceptoGastos) html+= '<span id="duplicategastos_'+row.id+'" href="javascript:void(0)" class="btn badge bg-gradient-info duplicar-gastos" style="margin-bottom: 0rem !important">Duplicar</span>';
                     return html;
-                }
+                }, "name":'acciones', "orderable": false, "searchable": false
             }
         ]
     });
@@ -438,6 +438,15 @@ function conceptogastosInit() {
         }
     });
 
+    let searchTimeoutConceptoGastos = null;
+    $("#searchInputConceptoGastos").off("keyup change clear input").on("input", function () {
+        const valor = this.value;
+        clearTimeout(searchTimeoutConceptoGastos);
+        searchTimeoutConceptoGastos = setTimeout(function () {
+            conceptos_gastos_table.search(valor).draw();
+        }, 400);
+    });
+
     $('.water').hide();
     conceptos_gastos_table.ajax.reload();
 }
@@ -463,11 +472,6 @@ function getCuentaDataFormatConceptoGastos(cuenta) {
 
 $('.form-control').keyup(function() {
     $(this).val($(this).val().toUpperCase());
-});
-
-$("#searchInputConceptoGastos").on("input", function (e) {
-    conceptos_gastos_table.context[0].jqXHR.abort();
-    $('#conceptoGastosTable').DataTable().search($("#searchInputConceptoGastos").val()).draw();
 });
 
 $(document).on('click', '#createConceptoGasto', function () {
