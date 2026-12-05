@@ -14,7 +14,7 @@
                                     <tbody>
                                         @foreach ($pagos as $pago)
                                             <tr>
-                                                <td class="nombre-pago">{{ $pago->forma_pago->nombre }}</td>
+                                                <td class="nombre-pago">{{ $pago->forma_pago?->nombre }}</td>
                                                 <td class="valor-pago valor">{{ number_format($pago->valor) }}</td>
                                             </tr>
                                         @endforeach

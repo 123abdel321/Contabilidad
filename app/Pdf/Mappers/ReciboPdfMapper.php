@@ -200,12 +200,13 @@ class ReciboPdfMapper
 
         $rows = [];
         foreach ($recibo->detalles as $detalle) {
+            
             $rows[] = [
                 'cuenta' => $detalle->cuenta->cuenta ?? '',
                 'nombre' => $detalle->cuenta->nombre ?? '',
                 'factura' => $detalle->documento_referencia ?? '',
                 'valor' => $detalle->total_saldo ?? 0,
-                'pago' => $detalle->total_anticipo ? $detalle->total_anticipo : $detalle->total_abono,
+                'pago' => $detalle->total_abono,
                 'saldo' => $detalle->nuevo_saldo ?? 0,
                 'concepto' => $detalle->concepto ?? '',
             ];
