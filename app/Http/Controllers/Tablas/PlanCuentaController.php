@@ -428,12 +428,42 @@ class PlanCuentaController extends Controller
             ], 422);
         }
     }
-
+    
     public function comboCuenta(Request $request)
     {
-        $totalRows = $request->has("totalRows") ? $request->get("totalRows") : 40;
-        $comprobante = NULL;
-        $naturaleza = "naturaleza_cuenta";
+        $totalRows = min(max((int) $request->input('totalRows', 40), 1), 100);
+
+        $comprobante = null;
+        $naturaleza = 'naturaleza_cuenta';
+
+        // Determinar naturaleza según el comprobante
+        if ($request->filled('id_comprobante')) {
+
+            $comprobante = Comprobantes::find($request->input('id_comprobante'));
+
+            if ($comprobante) {
+                switch ((int) $comprobante->tipo_comprobante) {
+                    case 0:
+                        $naturaleza = 'naturaleza_ingresos';
+                        break;
+
+                    case 1:
+                        $naturaleza = 'naturaleza_egresos';
+                        break;
+
+                    case 2:
+                    case 5:
+                        $naturaleza = 'naturaleza_compras';
+                        break;
+
+                    case 3:
+                        $naturaleza = 'naturaleza_ventas';
+                        break;
+                }
+            }
+        }
+
+        // Columnas a consultar
         $select = [
             'id',
             'cuenta',
@@ -443,80 +473,53 @@ class PlanCuentaController extends Controller
             'exige_centro_costos',
             'nombre',
             'auxiliar',
-            DB::raw($naturaleza. ' AS naturaleza_cuenta'),
-            DB::raw("CONCAT(cuenta, ' - ', nombre) as text")
+            DB::raw("$naturaleza AS naturaleza_cuenta"),
+            DB::raw("CONCAT(cuenta, ' - ', nombre) AS text")
         ];
 
-        if($request->has("id_comprobante")) {
-            $comprobante = Comprobantes::where('id', $request->get("id_comprobante"))->first();
-            if($comprobante){
-                $tipoComprobante = $comprobante->tipo_comprobante;
-                switch ($tipoComprobante) {
-                    case 0:
-                        $naturaleza = "naturaleza_ingresos";
-                        break;
-                    case 1:
-                        $naturaleza = "naturaleza_egresos";
-                        break;
-                    case 5:
-                    case 2:
-                        $naturaleza = "naturaleza_compras";
-                        break;
-                    case 3:
-                        $naturaleza = "naturaleza_ventas";
-                        break;
-                };
-                $select = [
-                    'id',
-                    'cuenta',
-                    'exige_nit',
-                    'exige_documento_referencia',
-                    'exige_concepto',
-                    'exige_centro_costos',
-                    'nombre',
-                    'auxiliar',
-                    DB::raw($naturaleza. ' AS naturaleza_cuenta'),
-                    DB::raw('naturaleza_cuenta AS naturaleza_origen'),
-                    DB::raw("CONCAT(cuenta, ' - ', nombre) AS text")
-                ];
-            }
+        if ($comprobante) {
+            $select[] = DB::raw('naturaleza_cuenta AS naturaleza_origen');
         }
 
-        $planCuenta = PlanCuentas::select($select)->with('tipos_cuenta');
+        $planCuenta = PlanCuentas::select($select)
+            ->with('tipos_cuenta');
 
-        if ($request->has("id_comprobante") && $comprobante) {
+        // Filtrar por naturaleza del comprobante
+        if ($comprobante) {
             $planCuenta->whereNotNull($naturaleza);
         }
-        
-        if ($request->has("id_tipo_cuenta")) {
-            if (!$request->has("total_cuentas")) {
+
+        // Filtrar por tipo de cuenta
+        $idTiposCuenta = $request->input('id_tipo_cuenta', []);
+
+        if (!empty($idTiposCuenta)) {
+
+            if (!$request->has('total_cuentas')) {
                 $planCuenta->where('auxiliar', 1);
             }
-            $planCuenta->whereHas('tipos_cuenta', function ($query) use($request) {
-                $query->whereIn('id_tipo_cuenta', $request->get('id_tipo_cuenta'));
+
+            $planCuenta->whereHas('tipos_cuenta', function ($query) use ($idTiposCuenta) {
+                $query->whereIn('id_tipo_cuenta', $idTiposCuenta);
             });
         }
 
-        if ($request->get("search")) {
-            $planCuenta->where('cuenta', 'LIKE', $request->get("search") . '%')
-                ->orWhere('nombre', 'LIKE', '%' . $request->get("search") . '%')
-                ->when($request->get('id_tipo_cuenta') ? $request->get('id_tipo_cuenta') : false, function ($query) use ($request) {
-                    $query->whereHas('tipos_cuenta', function ($query) use($request) {
-                        $query->whereIn('id_tipo_cuenta', $request->get('id_tipo_cuenta'));
-                    });
-                });
+        // Búsqueda por cuenta o nombre
+        $search = trim((string) $request->input('search', $request->input('q', '')));
+
+        if ($search !== '') {
+
+            $planCuenta->where(function ($query) use ($search) {
+
+                $query->where('cuenta', 'LIKE', $search . '%')
+                    ->orWhere('nombre', 'LIKE', '%' . $search . '%');
+
+            });
         }
 
-        if ($request->get("q")) {
-            $planCuenta->where('cuenta', 'LIKE', $request->get("q") . '%')
-                ->orWhere('nombre', 'LIKE', '%' . $request->get("q") . '%')
-                ->when($request->get('id_tipo_cuenta') ? $request->get('id_tipo_cuenta') : false, function ($query) {
-                    $query->whereHas('tipos_cuenta', function ($query) use($request) {
-                        $query->whereIn('id_tipo_cuenta', $request->get('id_tipo_cuenta'));
-                    });
-                });
-        }
-
-        return $planCuenta->orderBy('cuenta')->paginate($totalRows);
+        // Ordenamiento y paginación
+        return $planCuenta
+            ->orderBy('cuenta')
+            ->paginate($totalRows);
     }
+
 }
