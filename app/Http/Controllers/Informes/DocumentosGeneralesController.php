@@ -12,6 +12,7 @@ use App\Events\PrivateMessageEvent;
 use App\Http\Controllers\Controller;
 use App\Exports\DocumentoGeneralExport;
 use Illuminate\Support\Facades\Validator;
+use App\Http\Controllers\Concerns\ExportsExcelReports;
 //JOBS
 use App\Jobs\ProcessInformeDocumentosGenerales;
 use App\Jobs\ProcessGenerateRecibosMultiplePdf;
@@ -36,6 +37,8 @@ use App\Models\Informes\InfDocumentosGeneralesDetalle;
 
 class DocumentosGeneralesController extends Controller
 {
+    use ExportsExcelReports;
+    
     private $request;
 
     // Constantes para tipos de relación
@@ -656,78 +659,14 @@ class DocumentosGeneralesController extends Controller
 
     public function exportExcel(Request $request)
     {
-        try {
-            $infDocumentosGenerales = InfDocumentosGenerales::find($request->get('id'));
-
-            if($infDocumentosGenerales && $infDocumentosGenerales->exporta_excel == 1) {
-                return response()->json([
-                    'success'=>	true,
-                    'url_file' => '',
-                    'message'=> 'Actualmente se esta generando el excel del auxiliar 12'
-                ]);
-            }
-
-            if($infDocumentosGenerales && $infDocumentosGenerales->exporta_excel == 2) {
-                return response()->json([
-                    'success'=>	true,
-                    'url_file' => $infDocumentosGenerales->archivo_excel,
-                    'message'=> ''
-                ]);
-            }
-
-            $fileName = 'export/documento_general_'.uniqid().'.xlsx';
-            
-            $url = $fileName;
-
-            $infDocumentosGenerales->exporta_excel = 1;
-            $infDocumentosGenerales->archivo_excel = 'porfaolioerpbucket.nyc3.digitaloceanspaces.com/'.$url;
-            $infDocumentosGenerales->save();
-
-            $has_empresa = $request->user()['has_empresa'];
-            $user_id = $request->user()->id;
-            $id_informe = $request->get('id');
-
-            $empresa = Empresa::where('token_db', $has_empresa)->first();
-
-            Bus::chain([
-                function () use ($id_informe, $fileName, $empresa) {
-                    // Almacena el archivo en DigitalOcean Spaces o donde lo necesites
-                    (new DocumentoGeneralExport($id_informe, $empresa))->store($fileName, 'do_spaces', null, [
-                        'visibility' => 'public'
-                    ]);
-                },
-                function () use ($user_id, $has_empresa, $url, $infDocumentosGenerales) {
-                    // Lanza el evento cuando el proceso termine
-                    event(new PrivateMessageEvent('informe-documentos-generales-'.$has_empresa.'_'.$user_id, [
-                        'tipo' => 'exito',
-                        'mensaje' => 'Excel de documentos generado con exito!',
-                        'titulo' => 'Excel generado',
-                        'url_file' => 'porfaolioerpbucket.nyc3.digitaloceanspaces.com/'.$url,
-                        'autoclose' => false
-                    ]));
-                    
-                    // Actualiza el informe auxiliar
-                    $infDocumentosGenerales->exporta_excel = 2;
-                    $infDocumentosGenerales->save();
-                }
-            ])->catch(function (\Throwable $e) use ($infDocumentosGenerales) {
-                $infDocumentosGenerales->exporta_excel = 0;
-                $infDocumentosGenerales->save();
-                report($e);
-            })->dispatch();
-
-            return response()->json([
-                'success'=>	true,
-                'url_file' => '',
-                'message'=> 'Se le notificará cuando el informe haya finalizado'
-            ]);
-        } catch (Exception $e) {
-            return response()->json([
-                "success"=>false,
-                'data' => [],
-                "message"=>$e->getMessage()
-            ], 422);
-        }
+        return $this->dispatchExcelReport(
+            $request,
+            InfDocumentosGenerales::class,
+            DocumentoGeneralExport::class,
+            'documento_general',
+            'informe-documentos-generales',
+            'Documentos generales'
+        );
     }
 
     public function exportPdf(Request $request)

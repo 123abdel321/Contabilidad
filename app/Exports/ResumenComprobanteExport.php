@@ -2,206 +2,120 @@
 
 namespace App\Exports;
 
-use DB;
-use Illuminate\Contracts\View\View;
-use Maatwebsite\Excel\Concerns\FromView;
-use Maatwebsite\Excel\Concerns\Exportable;
-use Maatwebsite\Excel\Concerns\WithStyles;
-use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\WithColumnWidths;
-use Maatwebsite\Excel\Concerns\WithColumnFormatting;
-//SPREADSHEET
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-//MODELS
+use App\Exports\Support\ReportExport;
+use Illuminate\Database\Eloquent\Builder;
 use App\Models\Sistema\Nits;
 use App\Models\Informes\InfResumenComprobante;
 use App\Models\Informes\InfResumenComprobanteDetalle;
 
-class ResumenComprobanteExport implements FromView, WithColumnWidths, WithStyles, WithColumnFormatting
+/**
+ * Export del informe RESUMEN COMPROBANTE.
+ *
+ * 12 columnas según blade excel/comprobante/comprobante.blade.php.
+ * 5 reglas de color según nivel (4, 3, 2, 1, resto).
+ */
+class ResumenComprobanteExport extends ReportExport
 {
-    use Exportable;
+    protected ?InfResumenComprobante $cabeza = null;
 
-    protected $empresa;
-    protected $id_resumen_comprobante;
-
-    public function __construct(int $id, $empresa)
-	{
-        $this->empresa = $empresa;
-		$this->id_resumen_comprobante = $id;
-	}
-
-    public function view(): View
-	{
-        $cabeza = InfResumenComprobante::find($this->id_resumen_comprobante);
-        $documentos = InfResumenComprobanteDetalle::where('id_resumen_comprobante', $this->id_resumen_comprobante)->get();
-        $nit = $cabeza->id_nit ? Nits::find($cabeza->id_nit) : null;
-
-		return view('excel.comprobante.comprobante', [
-			'documentos' => $documentos,
-            'encabezado' => (object)[
-                'nombre_informe' => 'Resumen comprobante',
-                'nombre_empresa' => $this->empresa->nombre_empresa,
-                'logo_empresa' => 'https://app.portafolioerp.com/img/logo_contabilidad.png',
-                'filtros' => [
-                    'Fecha' => $cabeza->fecha_desde || $cabeza->fecha_hasta
-                        ? ($cabeza->fecha_desde ?? 'No especificado') . ' al ' . ($cabeza->fecha_hasta ?? 'No especificado')
-                        : null,
-                    'Nit' => $nit ? "$nit->numero_documento - $nit->nombre_completo" : null
-                ]
-            ]
-		]);
-	}
-
-    public function styles(Worksheet $sheet)
+    public function __construct(int $id, int $empresaId)
     {
-        $ultimaLetra = 'L';
-
-        // Estilo para el nombre empresa (fila 1, columna B hasta L)
-        $sheet->mergeCells("B1:{$ultimaLetra}1");
-        $sheet->getStyle('B1')->applyFromArray([
-            'font' => [
-                'bold' => true,
-                'size' => 18,
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_LEFT,
-                'vertical' => Alignment::VERTICAL_CENTER,
-            ],
-        ]);
-
-        // Estilo para el título (fila 2, columna B hasta L)
-        $sheet->mergeCells("B2:{$ultimaLetra}2");
-        $sheet->getStyle('B2')->applyFromArray([
-            'font' => [
-                'bold' => true,
-                'size' => 16,
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_LEFT,
-                'vertical' => Alignment::VERTICAL_CENTER,
-            ],
-        ]);
-
-        // Estilo para la fecha de generación (fila 3, columna B hasta L)
-        $sheet->mergeCells("B3:{$ultimaLetra}3");
-        $sheet->getStyle('B3')->applyFromArray([
-            'font' => [
-                'size' => 11,
-                'italic' => true,
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_LEFT,
-            ],
-        ]);
-
-        // Estilo para los filtros (fila 4, columna B hasta L)
-        $sheet->mergeCells("B4:{$ultimaLetra}4");
-        $sheet->getStyle('B4')->applyFromArray([
-            'font' => [
-                'bold' => true,
-                'size' => 12,
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_LEFT,
-            ],
-        ]);
-
-        // El resto de tus estilos...
-        $sheet->getStyle("B5:{$ultimaLetra}5")->applyFromArray([
-            'font' => [
-                'size' => 11,
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_LEFT,
-            ],
-        ]);
-
-        // Estilo para los encabezados (fila 5, todas las columnas A-L)
-        $sheet->getStyle("A6:{$ultimaLetra}6")->applyFromArray([
-            'font' => [
-                'bold' => true,
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_CENTER,
-                'vertical' => Alignment::VERTICAL_CENTER,
-                'wrapText' => true,
-            ],
-            'borders' => [
-                'allBorders' => [
-                    'borderStyle' => Border::BORDER_THIN,
-                ],
-            ],
-        ]);
-
-        // Aplica bordes finos a toda la tabla
-        $highestRow = $sheet->getHighestRow();
-        $sheet->getStyle("A6:{$ultimaLetra}{$highestRow}")->applyFromArray([
-            'borders' => [
-                'allBorders' => [
-                    'borderStyle' => Border::BORDER_THIN,
-                ],
-            ],
-            'alignment' => [
-                'vertical' => Alignment::VERTICAL_CENTER,
-            ],
-        ]);
-        
-        // Ajustar altura de filas del encabezado
-        $sheet->getRowDimension(1)->setRowHeight(25);
-        $sheet->getRowDimension(2)->setRowHeight(20);
-        $sheet->getRowDimension(3)->setRowHeight(15);
-        $sheet->getRowDimension(4)->setRowHeight(40);
-        
-        // Dar ancho a la columna del logo
-        $sheet->getColumnDimension('A')->setWidth(15);
+        parent::__construct($id, $empresaId);
+        $this->cabeza = InfResumenComprobante::find($id);
     }
 
-    public function headings(): array
+    protected function title(): string
+    {
+        return 'Resumen comprobante';
+    }
+
+    /** 4 base + 1 línea de filtros = encabezado de tabla en fila 6. */
+    protected function headerOffset(): int
+    {
+        return 5;
+    }
+
+    protected function columns(): array
     {
         return [
-            'Cuenta', 
-            'Nombre Cuenta', 
-            'Documento', 
-            'Nit',
-            'Ubicacion',
-            'Documento',
-            'Fecha',
-            'Debito', 
-            'Credito', 
-            'Diferencia',
-            'Concepto',  
-            'Registros' 
+            ['header' => 'Cuenta',         'width' => 18, 'key' => 'cuenta'],
+            ['header' => 'Nombre Cuenta',  'width' => 25, 'key' => 'nombre_cuenta'],
+            ['header' => 'Documento',      'width' => 25, 'key' => 'numero_documento'],
+            [
+                'header' => 'Nit',
+                'width'  => 35,
+                'value'  => fn($r) => $r->nombre_nit ?: $r->razon_social,
+            ],
+            ['header' => 'Ubicación',      'width' => 20, 'key' => 'apartamento_nit'],
+            ['header' => 'Documento',      'width' => 20, 'key' => 'consecutivo'],
+            ['header' => 'Fecha',          'width' => 20, 'key' => 'fecha_manual',   'type' => 'date'],
+            ['header' => 'Débito',         'width' => 18, 'key' => 'debito',         'type' => 'money'],
+            ['header' => 'Crédito',        'width' => 18, 'key' => 'credito',        'type' => 'money'],
+            ['header' => 'Diferencia',     'width' => 18, 'key' => 'diferencia',     'type' => 'money'],
+            ['header' => 'Concepto',       'width' => 25, 'key' => 'concepto'],
+            ['header' => 'Registros',      'width' => 18, 'key' => 'registros'],
         ];
     }
 
-    public function columnFormats(): array
+    protected function baseQuery(): Builder
     {
-        return [
-            'H' => NumberFormat::FORMAT_CURRENCY_USD,
-			'I' => NumberFormat::FORMAT_CURRENCY_USD,
-			'J' => NumberFormat::FORMAT_CURRENCY_USD,
-        ];
-	}
+        return InfResumenComprobanteDetalle::where('id_resumen_comprobante', $this->id)->orderBy('id');
+    }
 
-    public function columnWidths(): array
+    /** 5 reglas de color del blade comprobante.blade.php. */
+    protected function rowStyle($row): ?string
+    {
+        return match ((int) $row->nivel) {
+            4       => 'nivel-4',
+            3       => 'nivel-3',
+            2       => 'nivel-2',
+            1       => 'nivel-1',
+            default => 'normal',
+        };
+    }
+
+    protected function styles(): array
     {
         return [
-            'A' => 18,
-            'B' => 25,
-            'C' => 25,
-            'D' => 35,
-            'E' => 20,
-            'F' => 20,
-            'G' => 20,
-            'H' => 18,
-            'I' => 18,
-            'J' => 18,
-            'K' => 25,
-            'L' => 18,
+            'nivel-4' => ['fill' => '1C4587', 'color' => 'FFFFFF', 'bold' => true],
+            'nivel-3' => ['fill' => '79BFDF', 'color' => '000000', 'bold' => true],
+            'nivel-2' => ['fill' => 'B3DBED', 'color' => '000000', 'bold' => true],
+            'nivel-1' => ['fill' => 'D9EDF6', 'color' => '000000', 'bold' => true],
+            'normal'  => ['fill' => 'FFFFFF', 'color' => '000000', 'bold' => false],
         ];
-	}
+    }
+
+    /** Filtros: Fecha + Nit (los que el legacy mostraba). */
+    protected function filters(): array
+    {
+        if (!$this->cabeza) {
+            return [];
+        }
+
+        $fecha = null;
+        if ($this->cabeza->fecha_desde || $this->cabeza->fecha_hasta) {
+            $fecha = sprintf(
+                'Fecha: %s al %s',
+                $this->cabeza->fecha_desde ?? 'No especificado',
+                $this->cabeza->fecha_hasta ?? 'No especificado'
+            );
+        }
+
+        $nit = null;
+        if ($this->cabeza->id_nit) {
+            $n = Nits::find($this->cabeza->id_nit);
+            if ($n) {
+                $num = $n->numero_documento ?? '';
+                $nom = $n->nombre_completo ?? $n->nombre ?? '';
+                $nit = 'Nit: ' . trim($num . ($nom ? ' - ' . $nom : ''));
+            }
+        }
+
+        $partes = array_filter([$fecha, $nit]);
+        if (empty($partes)) {
+            return [];
+        }
+
+        return ['FILTROS APLICADOS: ' . implode(' | ', $partes)];
+    }
 }

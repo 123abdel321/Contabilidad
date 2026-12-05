@@ -2,116 +2,161 @@
 
 namespace App\Exports;
 
-use DB;
-use Illuminate\Contracts\View\View;
-use Maatwebsite\Excel\Concerns\FromView;
-use Maatwebsite\Excel\Concerns\Exportable;
-use Maatwebsite\Excel\Concerns\WithStyles;
-use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\WithColumnWidths;
-use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-use Maatwebsite\Excel\Concerns\WithColumnFormatting;
-//MODELS
+use App\Exports\Support\ReportExport;
+use Illuminate\Database\Eloquent\Builder;
 use App\Models\Informes\InfCartera;
 use App\Models\Informes\InfCarteraDetalle;
+use App\Models\Sistema\Nits;
+use App\Models\Sistema\PlanCuentas;
 
-class CarteraExport implements FromView, WithColumnWidths, WithStyles, WithColumnFormatting
+/**
+ * Export del informe CARTERA (modo normal, NO por edades).
+ *
+ * 8 columnas según blade excel/cartera/cartera.blade.php.
+ * 3 reglas de color según nivel (1, 0, resto).
+ */
+class CarteraExport extends ReportExport
 {
-    use Exportable;
+    protected ?InfCartera $cabeza = null;
 
-    protected $id_cartera;
-    protected $empresa;
-    protected $cabeza;
-
-    public function __construct(int $id, $empresa)
-	{
-		$this->id_cartera = $id;
-        $this->empresa = $empresa;
-		$this->cabeza = InfCartera::where('id', $this->id_cartera)->first();
-
-	}
-
-    public function view(): View
-	{
-        $platilla = 'excel.cartera.cartera';
-        if ($this->cabeza->tipo_informe == 'por_edades') {
-            $platilla = 'excel.cartera.edades';
-        }
-        
-		return view($platilla, [
-            'cabeza' => $this->cabeza,
-			'documentos' => InfCarteraDetalle::whereIdCartera($this->id_cartera)->get(),
-            'nombre_informe' => 'CARTERA',
-            'nombre_empresa' => $this->empresa->razon_social,
-            'logo_empresa' => $this->empresa->logo ?? 'https://app.portafolioerp.com/img/logo_contabilidad.png',
-		]);
-	}
-
-    public function styles(Worksheet $sheet)
+    public function __construct(int $id, int $empresaId)
     {
-        $sheet->getStyle('1')->getFont()->setBold(true);
+        parent::__construct($id, $empresaId);
+        $this->cabeza = InfCartera::find($id);
     }
 
-    public function headings(): array
+    protected function title(): string
     {
-        $headings = [
-            'Cuenta',
-            'Nit',
-            'Saldo anterior',
-            'Total factura',
-            'Total abono',
-            'Saldo final'
-        ];
-        if ($this->cabeza->tipo_informe == 'por_edades') {
-            $headings = [
-                'Documento',
-                'Nombre',
-                'Ubicación',
-                'Detalle',
-                'De 0 a 30',
-                'De 30 a 60',
-                'De 60 a 90',
-                'Más de 90',
-                'Saldo fina'
-            ];
-        }
-        return $headings;
+        $tipo = $this->carteraTipoLabel();
+        return $tipo ? "CARTERA - {$tipo}" : 'CARTERA';
     }
 
-    public function columnFormats(): array
+    /**
+     * Detecta "CUENTAS POR COBRAR" vs "CUENTAS POR PAGAR".
+     * Regla: por prefijo de la cuenta (13 = cobrar, 22 = pagar).
+     * Si mañana tienes un campo tipo_cartera, cambias SOLO este método.
+     */
+    protected function carteraTipoLabel(): ?string
     {
-        $columnFormats = [
-			'E' => NumberFormat::FORMAT_CURRENCY_USD,
-			'F' => NumberFormat::FORMAT_CURRENCY_USD,
-			'G' => NumberFormat::FORMAT_CURRENCY_USD,
-			'H' => NumberFormat::FORMAT_CURRENCY_USD,
-        ];
-        if ($this->cabeza->tipo_informe == 'por_edades') {
-            $columnFormats = [
-                'E' => NumberFormat::FORMAT_CURRENCY_USD,
-                'F' => NumberFormat::FORMAT_CURRENCY_USD,
-                'G' => NumberFormat::FORMAT_CURRENCY_USD,
-                'H' => NumberFormat::FORMAT_CURRENCY_USD,
-                'I' => NumberFormat::FORMAT_CURRENCY_USD,
-            ];
-        }
-        return $columnFormats;
-	}
+        $idCuenta = $this->cabeza->id_cuenta ?? null;
+        if (!$idCuenta) return null;
 
-    public function columnWidths(): array
+        $pc = PlanCuentas::find($idCuenta);
+        if (!$pc) return null;
+
+        $cuenta = (string) ($pc->cuenta ?? '');
+        if (str_starts_with($cuenta, '13')) return 'CUENTAS POR COBRAR';
+        if (str_starts_with($cuenta, '22')) return 'CUENTAS POR PAGAR';
+
+        return null;
+    }
+
+    /** 4 base + 1 línea de filtros = encabezado de tabla en fila 6. */
+    protected function headerOffset(): int
+    {
+        return 5;
+    }
+
+    protected function columns(): array
     {
         return [
-            'A' => 20,
-			'B' => 35,
-			'C' => 17,
-			'D' => 17,
-			'E' => 20,
-			'F' => 20,
-			'G' => 20,
-			'H' => 20,
-			'I' => 20,
+            [
+                'header' => 'Cuenta',
+                'width'  => 20,
+                'value'  => function ($r) {
+                    $agrupaPorCuenta = ($this->cabeza->agrupar_cartera ?? null) === 'id_cuenta';
+                    if ($agrupaPorCuenta) {
+                        return $r->nivel == 1 ? $r->cuenta : $r->numero_documento;
+                    }
+                    return $r->nivel == 2 ? $r->cuenta : $r->numero_documento;
+                },
+            ],
+            [
+                'header' => 'Nit',
+                'width'  => 35,
+                'value'  => function ($r) {
+                    $agrupaPorCuenta = ($this->cabeza->agrupar_cartera ?? null) === 'id_cuenta';
+                    if ($agrupaPorCuenta) {
+                        return $r->nivel == 1 ? $r->nombre_cuenta : $r->nombre_nit;
+                    }
+                    return $r->nivel == 2 ? $r->nombre_cuenta : $r->nombre_nit;
+                },
+            ],
+            [
+                'header' => 'Zona',
+                'width'  => 17,
+                'value'  => function ($r) {
+                    $partes = explode('-', (string) $r->apartamento_nit);
+                    return $partes[1] ?? '';
+                },
+            ],
+            [
+                'header' => 'Ubicación',
+                'width'  => 17,
+                'value'  => function ($r) {
+                    $partes = explode('-', (string) $r->apartamento_nit);
+                    return $partes[0] ?? '';
+                },
+            ],
+            ['header' => 'Saldo anterior', 'width' => 20, 'key' => 'saldo_anterior', 'type' => 'money'],
+            ['header' => 'Total factura',  'width' => 20, 'key' => 'total_facturas',  'type' => 'money'],
+            ['header' => 'Total abono',    'width' => 20, 'key' => 'total_abono',     'type' => 'money'],
+            ['header' => 'Saldo final',    'width' => 20, 'key' => 'saldo',           'type' => 'money'],
         ];
-	}
+    }
+
+    protected function baseQuery(): Builder
+    {
+        return InfCarteraDetalle::where('id_cartera', $this->id)->orderBy('id');
+    }
+
+    /** 3 reglas de color del blade cartera.blade.php. */
+    protected function rowStyle($row): ?string
+    {
+        if ($row->nivel == 1) return 'nivel-1';
+        if ($row->nivel == 0) return 'nivel-0';
+        return 'normal';
+    }
+
+    protected function styles(): array
+    {
+        return [
+            'nivel-1' => ['fill' => 'B3DBED', 'color' => '000000', 'bold' => true],
+            'nivel-0' => ['fill' => '1C4587', 'color' => 'FFFFFF', 'bold' => true],
+            'normal'  => ['fill' => 'FFFFFF', 'color' => '000000', 'bold' => false],
+        ];
+    }
+
+    /** Filtros: Fecha + Cuenta + Nit (igual que Balance). */
+    protected function filters(): array
+    {
+        if (!$this->cabeza) return [];
+
+        $fecha = sprintf(
+            'Fecha: %s al %s',
+            $this->cabeza->fecha_desde ?? 'No especificado',
+            $this->cabeza->fecha_hasta ?? 'No especificado'
+        );
+
+        $cuenta = 'Cuenta: Todas';
+        if ($this->cabeza->id_cuenta) {
+            $pc = PlanCuentas::find($this->cabeza->id_cuenta);
+            if ($pc) {
+                $nom = $pc->nombre ?? $pc->nombre_cuenta ?? '';
+                $cuenta = 'Cuenta: ' . trim($pc->cuenta . ($nom ? ' - ' . $nom : ''));
+            }
+        }
+
+        $nit = 'Nit: Todos';
+        if ($this->cabeza->id_nit) {
+            $n = Nits::find($this->cabeza->id_nit);
+            if ($n) {
+                $num = $n->numero_documento ?? '';
+                $nom = $n->nombre_completo ?? $n->nombre ?? '';
+                $nit = 'Nit: ' . trim($num . ($nom ? ' - ' . $nom : ''));
+            }
+        }
+
+        return ["FILTROS APLICADOS: {$fecha} | {$cuenta} | {$nit}"];
+    }
 }

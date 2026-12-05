@@ -5,6 +5,9 @@ namespace App\Models\Informes;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+//MODELS
+use App\Models\Sistema\Nits;
+use App\Models\Sistema\PlanCuentas;
 
 class InfBalance extends Model
 {
@@ -38,5 +41,15 @@ class InfBalance extends Model
     {
         return $this->belongsToMany('App\Models\Informes\InfBalanceDetalle', 'id_balance');
     }
+
+    public function nit()
+    {
+        return $this->belongsTo(Nits::class, 'id_nit');
+	}
+
+    public function cuenta()
+    {
+        return $this->belongsTo(PlanCuentas::class, 'id_cuenta');
+	}
 
 }

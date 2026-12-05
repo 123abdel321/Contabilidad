@@ -6,14 +6,13 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use App\Exports\AuxiliarExport;
-use App\Events\PrivateMessageEvent;
-use Illuminate\Support\Facades\Bus;
 use App\Http\Controllers\Controller;
 use App\Helpers\Printers\AuxiliarPdf;
 use Illuminate\Support\Facades\Validator;
 //JOBS
 use App\Jobs\ProcessInformeAuxiliar;
 use App\Jobs\GenerateAuxiliarPdfJob;
+use App\Http\Controllers\Concerns\ExportsExcelReports;
 //MODELS
 use App\Models\Empresas\Empresa;
 use App\Models\Sistema\PlanCuentas;
@@ -23,6 +22,8 @@ use App\Models\Informes\InfAuxiliarDetalle;
 
 class AuxiliarController extends Controller
 {
+    use ExportsExcelReports;
+    
     public $auxiliarCollection = [];
 
     public function __construct()
@@ -223,77 +224,14 @@ class AuxiliarController extends Controller
 
     public function exportExcel(Request $request)
     {
-        try {
-            $informeAuxiliar = InfAuxiliar::find($request->get('id'));
-
-            if($informeAuxiliar && $informeAuxiliar->exporta_excel == 1) {
-                return response()->json([
-                    'success'=>	true,
-                    'url_file' => '',
-                    'message'=> 'Actualmente se esta generando el excel de auxiliar'
-                ]);
-            }
-
-            if($informeAuxiliar && $informeAuxiliar->exporta_excel == 2) {
-                return response()->json([
-                    'success'=>	true,
-                    'url_file' => $informeAuxiliar->archivo_excel,
-                    'message'=> ''
-                ]);
-            }
-
-            $fileName = 'export/auxiliar_'.uniqid().'.xlsx';
-            $url = $fileName;
-
-            $informeAuxiliar->exporta_excel = 1;
-            $informeAuxiliar->archivo_excel = 'porfaolioerpbucket.nyc3.digitaloceanspaces.com/'.$url;
-            $informeAuxiliar->save();
-
-            $has_empresa = $request->user()['has_empresa'];
-            $user_id = $request->user()->id;
-            $id_informe = $request->get('id');
-            
-            $empresa = Empresa::where('token_db', $request->user()['has_empresa'])->first();
-
-            Bus::chain([
-                function () use ($id_informe, $fileName, $empresa) {
-                    // Almacena el archivo en DigitalOcean Spaces o donde lo necesites
-                    (new AuxiliarExport($id_informe, $empresa->id))->store($fileName, 'do_spaces', null, [
-                        'visibility' => 'public'
-                    ]);
-                },
-                function () use ($user_id, $has_empresa, $url, $informeAuxiliar) {
-                    // Lanza el evento cuando el proceso termine
-                    event(new PrivateMessageEvent('informe-auxiliar-'.$has_empresa.'_'.$user_id, [
-                        'tipo' => 'exito',
-                        'mensaje' => 'Excel de Auxiliar generado con exito!',
-                        'titulo' => 'Excel generado',
-                        'url_file' => 'porfaolioerpbucket.nyc3.digitaloceanspaces.com/'.$url,
-                        'autoclose' => false
-                    ]));
-                    
-                    // Actualiza el informe auxiliar
-                    $informeAuxiliar->exporta_excel = 2;
-                    $informeAuxiliar->save();
-                }
-            ])->catch(function (\Throwable $e) use ($informeAuxiliar) {
-                $informeAuxiliar->exporta_excel = 0;
-                $informeAuxiliar->save();
-                report($e);
-            })->dispatch();
-
-            return response()->json([
-                'success'=>	true,
-                'url_file' => '',
-                'message'=> 'Se le notificará cuando el informe haya finalizado'
-            ]);
-        } catch (Exception $e) {
-            return response()->json([
-                "success"=>false,
-                'data' => [],
-                "message"=>$e->getMessage()
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
+        return $this->dispatchExcelReport(
+            $request,
+            InfAuxiliar::class,
+            AuxiliarExport::class,
+            'auxiliar',
+            'informe-auxiliar',
+            'Auxiliar'
+        );
     }
 
     public function showPdf(Request $request)

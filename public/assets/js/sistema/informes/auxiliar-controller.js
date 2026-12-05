@@ -101,12 +101,12 @@ function cargarTablasAuxiliar() {
                 return;
             }
             if(data.detalle_group == 'nits-totales'){
-                $('td', row).css('background-color', '#1797c16e');
+                $('td', row).css('background-color', '#9bd8e98a');
                 $('td', row).css('font-weight', '600');
                 return;
             }
             if(data.detalle_group == 'nits'){
-                $('td', row).css('background-color', 'rgb(128 128 128 / 23%)');
+                $('td', row).css('background-color', '#8080803b');
                 $('td', row).css('font-weight', '500');
                 return;
             }
@@ -117,13 +117,13 @@ function cargarTablasAuxiliar() {
                 return;
             }
             if(data.cuenta.length == 1){//
-                $('td', row).css('background-color', 'rgb(33 35 41)');
+                $('td', row).css('background-color', '#212329');
                 $('td', row).css('font-weight', 'bold');
                 $('td', row).css('color', 'white');
                 return;
             }
             if(data.cuenta.length == 2){//
-                $('td', row).css('background-color', 'rgb(33 35 41 / 80%)');
+                $('td', row).css('background-color', '#212329cc');
                 $('td', row).css('font-weight', 'bold');
                 $('td', row).css('color', 'white');
                 return;
@@ -135,15 +135,13 @@ function cargarTablasAuxiliar() {
                 return;
             }
             if(data.cuenta.length == 6){//
-                $('td', row).css('background-color', '#3d9dbdff');
+                $('td', row).css('background-color', '#1797c16e');
                 $('td', row).css('font-weight', '600');
-                $('td', row).css('color', 'white');
                 return;
             }
             if(data.cuenta.length > 6){//
-                $('td', row).css('background-color', '#48b9dfff');
+                $('td', row).css('background-color', '#9bd8e9ff');
                 $('td', row).css('font-weight', '600');
-                $('td', row).css('color', 'white');
                 return;
             }
             if(data.detalle == 0 && data.detalle_group == 0){

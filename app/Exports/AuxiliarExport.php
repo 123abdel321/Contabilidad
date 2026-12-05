@@ -2,202 +2,140 @@
 
 namespace App\Exports;
 
-use DB;
-use Illuminate\Contracts\View\View;
-use Maatwebsite\Excel\Concerns\FromView;
-use Maatwebsite\Excel\Concerns\Exportable;
-use Maatwebsite\Excel\Concerns\WithStyles;
-use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\WithColumnWidths;
-use Maatwebsite\Excel\Concerns\WithColumnFormatting;
-//SPREADSHEET
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-//MODELS
-use App\Models\Empresas\Empresa;
+use App\Exports\Support\ReportExport;
+use Illuminate\Database\Eloquent\Builder;
 use App\Models\Informes\InfAuxiliar;
 use App\Models\Informes\InfAuxiliarDetalle;
 
-class AuxiliarExport implements FromView, WithColumnWidths, WithStyles, WithColumnFormatting
+class AuxiliarExport extends ReportExport
 {
-    use Exportable;
+    protected InfAuxiliar $cabeza;
 
-    protected $empresa;
-    protected $id_auxiliar;
-
-    public function __construct(int $id, $id_empresa)
-	{
-		$this->id_auxiliar = $id;
-		$this->empresa = Empresa::where('id', $id_empresa)->first();
-	}
-
-    public function view(): View
-	{
-        $this->initConfig();
-
-		return view('excel.auxiliar.auxiliar', [
-			'auxiliares' => InfAuxiliarDetalle::whereIdAuxiliar($this->id_auxiliar)->get(),
-            'auxiliar' => InfAuxiliar::whereId($this->id_auxiliar)->first(),
-            'nombre_informe' => 'AUXILIAR',
-            'nombre_empresa' => $this->empresa->razon_social,
-            'logo_empresa' => $this->empresa->logo ? $this->empresa->logo: 'https://app.portafolioerp.com/img/logo_contabilidad.png',
-		]);
-	}
-
-    private function initConfig()
+    public function __construct(int $id, int $empresaId)
     {
-        config([
-            'database.connections.sam.database' => $this->empresa->token_db,
-        ]);
-
-        DB::purge('sam');
-        DB::reconnect('sam');
+        parent::__construct($id, $empresaId);
+        $this->cabeza = InfAuxiliar::with(['nit', 'cuenta'])->findOrFail($id);
     }
 
-    public function styles(Worksheet $sheet)
-    {
-        $sheet->getStyle('7')->getFont()->setBold(true);
+    protected function title(): string { return 'AUXILIAR'; }
 
-        // Estilo para el nombre empresa
-        $sheet->mergeCells('B1:H1');
-        $sheet->getStyle('B1')->applyFromArray([
-            'font' => [
-                'bold' => true,
-                'size' => 30
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_LEFT,
-                'vertical' => Alignment::VERTICAL_CENTER,
-            ],
-        ]);
+    /** Mantiene el encabezado de tabla en fila 7 (legacy). */
+    protected function headerOffset(): int { return 6; }
 
-        // Estilo para el título
-        $sheet->mergeCells('B2:H2');
-        $sheet->getStyle('B2')->applyFromArray([
-            'font' => [
-                'bold' => true,
-                'size' => 20,
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_LEFT,
-                'vertical' => Alignment::VERTICAL_CENTER,
-            ],
-        ]);
-
-        // Estilo para la fecha de generación
-        $sheet->mergeCells('B3:F3');
-        $sheet->getStyle('B3')->applyFromArray([
-            'font' => [
-                'size' => 11,
-                'italic' => true,
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_LEFT,
-            ],
-        ]);
-
-        // Estilo para los filtros
-        $sheet->mergeCells('B4:F4');
-        $sheet->getStyle('B4')->applyFromArray([
-            'font' => [
-                'bold' => true,
-                'size' => 12,
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_LEFT,
-            ],
-        ]);
-
-        $sheet->getStyle('B5:F5')->applyFromArray([
-            'font' => [
-                'size' => 11,
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_LEFT,
-            ],
-        ]);
-
-        $sheet->getStyle('B6:F6')->applyFromArray([
-            'font' => [
-                'size' => 11,
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_LEFT,
-            ],
-        ]);
-
-        // Estilo para los encabezados (fila 7)
-        $sheet->getStyle('A7:L7')->applyFromArray([
-            'font' => [
-                'bold' => true,
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_CENTER,
-                'vertical' => Alignment::VERTICAL_CENTER,
-                'wrapText' => true,
-            ],
-            'borders' => [
-                'allBorders' => [
-                    'borderStyle' => Border::BORDER_THIN,
-                ],
-            ],
-        ]);
-
-        // Aplica bordes finos a toda la tabla (desde la fila 7 en adelante)
-        $highestRow = $sheet->getHighestRow();
-        $sheet->getStyle("A7:L{$highestRow}")->applyFromArray([
-            'borders' => [
-                'allBorders' => [
-                    'borderStyle' => Border::BORDER_THIN,
-                ],
-            ],
-            'alignment' => [
-                'vertical' => Alignment::VERTICAL_CENTER,
-            ],
-        ]);
-    }
-
-    public function headings(): array
+    protected function columns(): array
     {
         return [
-            'Cuenta',
-            'Nit',
-            'Documento referencia',
-            'Saldo anterior',
-            'Debito',
-            'Credito',
-            'Saldo final'
+            ['header' => 'Cuenta',         'width' => 35, 'value' => function ($r) {
+                $t = $r->cuenta;
+                if ($r->nombre_cuenta && $r->cuenta !== 'TOTALES') $t .= ' - ' . $r->nombre_cuenta;
+                return $t;
+            }],
+            ['header' => 'Nit',            'width' => 35, 'value' => function ($r) {
+                if (!$r->numero_documento) return '';
+                $n = $r->razon_social ?: $r->nombre_nit;
+                return trim($r->numero_documento . ($n ? ' - ' . $n : ''));
+            }],
+            ['header' => 'Centro Costos',  'width' => 25, 'key' => 'codigo_cecos'],
+            ['header' => 'Doc. Ref.',      'width' => 18, 'key' => 'documento_referencia'],
+            ['header' => 'Saldo Anterior', 'width' => 20, 'key' => 'saldo_anterior', 'type' => 'money'],
+            ['header' => 'Débito',         'width' => 20, 'key' => 'debito',         'type' => 'money'],
+            ['header' => 'Crédito',        'width' => 20, 'key' => 'credito',        'type' => 'money'],
+            ['header' => 'Saldo Final',    'width' => 20, 'key' => 'saldo_final',    'type' => 'money'],
+            ['header' => 'Comprobante',    'width' => 25, 'key' => 'codigo_comprobante'],
+            ['header' => 'Consecutivo',    'width' => 18, 'key' => 'consecutivo'],
+            ['header' => 'Fecha',          'width' => 18, 'key' => 'fecha_manual',   'type' => 'date'],
+            ['header' => 'Concepto',       'width' => 35, 'key' => 'concepto'],
         ];
     }
 
-    public function columnFormats(): array
+    protected function baseQuery(): Builder
     {
-        return [
-			'E' => NumberFormat::FORMAT_CURRENCY_USD,
-			'F' => NumberFormat::FORMAT_CURRENCY_USD,
-			'G' => NumberFormat::FORMAT_CURRENCY_USD,
-			'H' => NumberFormat::FORMAT_CURRENCY_USD,
-        ];
-	}
+        return InfAuxiliarDetalle::where('id_auxiliar', $this->id)->orderBy('id');
+    }
 
-    public function columnWidths(): array
+    protected function rowStyle($row): ?string
+    {
+        // --- Override de alerta PRIMERO (igual que el rowCallback) ---
+        if ($row->detalle_group === 'nits') {
+            $dos = substr((string) $row->cuenta, 0, 2);
+            if ($dos !== '11') {
+                $s = (int) $row->saldo_final;
+                if ($row->naturaleza_cuenta == 0 && $s < 0) return 'saldo-alerta-natur-0';
+                if ($row->naturaleza_cuenta == 1 && $s > 0) return 'saldo-alerta-natur-1';
+            }
+        }
+
+        // --- Si es auxiliar, sin color (igual que el rowCallback) ---
+        if ($row->auxiliar) {
+            return null;
+        }
+
+        // --- Grupos de nits ---
+        if ($row->detalle_group === 'nits-totales') return 'grupo-totales';
+        if ($row->detalle_group === 'nits')         return 'grupo-nits';
+
+        // --- TOTALES ---
+        if ($row->cuenta === 'TOTALES') return 'total-final';
+
+        // --- Por longitud de la cuenta ---
+        $len = strlen((string) $row->cuenta);
+        $key = match ($len) {
+            1       => 'nivel-0',
+            2       => 'nivel-1',
+            4       => 'nivel-4',
+            6       => 'nivel-6',
+            default => $len > 6 ? 'nivel-8' : null,
+        };
+
+        return $key ?? 'saldo-normal';
+    }
+
+    protected function styles(): array
     {
         return [
-            'A' => 35,
-			'B' => 35,
-			'C' => 25,
-			'D' => 18,
-			'E' => 20,
-			'F' => 20,
-			'G' => 20,
-			'H' => 20,
-			'I' => 25,
-			'J' => 18,
-			'K' => 18,
-			'L' => 35,
+            // Alertas (rojo con alpha → aproximado a sólido)
+            'saldo-alerta-natur-0' => ['fill' => 'FF4D4D', 'color' => 'FFFFFF', 'bold' => true],
+            'saldo-alerta-natur-1' => ['fill' => 'FF6363', 'color' => 'FFFFFF', 'bold' => true],
+
+            // Grupos de nits
+            'grupo-totales' => ['fill' => 'C4E9F2', 'color' => '000000', 'bold' => true],  // #9bd8e98a
+            'grupo-nits'    => ['fill' => 'D9D9D9', 'color' => '000000', 'bold' => false], // #8080803b, font-weight 500
+
+            // TOTALES
+            'total-final'   => ['fill' => '000000', 'color' => 'FFFFFF', 'bold' => true],
+
+            // Niveles por longitud de cuenta
+            'nivel-0'       => ['fill' => '212329', 'color' => 'FFFFFF', 'bold' => true],   // #212329
+            'nivel-1'       => ['fill' => '4D4F54', 'color' => 'FFFFFF', 'bold' => true],   // #212329cc
+            'nivel-4'       => ['fill' => '33849E', 'color' => 'FFFFFF', 'bold' => false],  // #33849e, font-weight 600
+            'nivel-6'       => ['fill' => '8DC3D6', 'color' => '000000', 'bold' => false],  // #1797c16e
+            'nivel-8'       => ['fill' => '9BD8E9', 'color' => '000000', 'bold' => false],  // #9bd8e9ff
+
+            // Default
+            'saldo-normal'  => ['fill' => 'FFFFFF', 'color' => '000000', 'bold' => false],
         ];
-	}
+    }
+
+    protected function filters(): array
+    {
+        $fecha = sprintf('Fecha: %s al %s',
+            $this->cabeza->fecha_desde ?? 'No especificado',
+            $this->cabeza->fecha_hasta ?? 'No especificado');
+
+        $nit = 'Nit: Todos';
+        if ($this->cabeza->nit) {
+            $num = $this->cabeza->nit->numero_documento ?? '';
+            $nom = $this->cabeza->nit->nombre_completo ?? $this->cabeza->nit->nombre ?? '';
+            $nit = 'Nit: ' . trim($num . ($nom ? ' - ' . $nom : ''));
+        }
+
+        $cuenta = 'Cuenta: Todas';
+        if ($this->cabeza->cuenta) {
+            $cod = $this->cabeza->cuenta->cuenta ?? '';
+            $nom = $this->cabeza->cuenta->nombre ?? $this->cabeza->cuenta->nombre_cuenta ?? '';
+            $cuenta = 'Cuenta: ' . trim($cod . ($nom ? ' - ' . $nom : ''));
+        }
+
+        return ["FILTROS APLICADOS: {$fecha} | {$nit} | {$cuenta}"];
+    }
 }

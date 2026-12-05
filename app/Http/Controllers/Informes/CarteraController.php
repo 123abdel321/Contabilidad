@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Informes;
 
 use Illuminate\Http\Request;
 use App\Exports\CarteraExport;
+use App\Exports\CarteraEdadesExport;
 use Illuminate\Support\Facades\Bus;
 use App\Events\PrivateMessageEvent;
 use App\Jobs\ProcessInformeCartera;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Concerns\ExportsExcelReports;
 //MODELS
 use App\Models\Empresas\Empresa;
 use App\Models\Sistema\PlanCuentas;
@@ -17,6 +19,7 @@ use App\Models\Informes\InfCarteraDetalle;
 
 class CarteraController extends Controller
 {
+    use ExportsExcelReports;
     public $cuentasCobrarCollection = [];
 
     public function index ()
@@ -131,77 +134,18 @@ class CarteraController extends Controller
 
     public function exportExcel(Request $request)
     {
-        try {
-            $informeCartera = InfCartera::find($request->get('id'));
-
-            if($informeCartera && $informeCartera->exporta_excel == 1) {
-                return response()->json([
-                    'success'=>	true,
-                    'url_file' => '',
-                    'message'=> 'Actualmente se esta generando el excel de cartera'
-                ]);
-            }
-
-            if($informeCartera && $informeCartera->exporta_excel == 2) {
-                return response()->json([
-                    'success'=>	true,
-                    'url_file' => $informeCartera->archivo_excel,
-                    'message'=> ''
-                ]);
-            }
-
-            $fileName = 'export/cartera_'.uniqid().'.xlsx';
-            $url = $fileName;
-
-            $informeCartera->exporta_excel = 1;
-            $informeCartera->archivo_excel = 'porfaolioerpbucket.nyc3.digitaloceanspaces.com/'.$url;
-            $informeCartera->save();
-
-            $has_empresa = $request->user()['has_empresa'];
-            $user_id = $request->user()->id;
-            $id_informe = $request->get('id');
-
-            $empresa = Empresa::where('token_db', $request->user()['has_empresa'])->first();
-
-            Bus::chain([
-                function () use ($id_informe, $fileName, $empresa) {
-                    // Almacena el archivo en DigitalOcean Spaces o donde lo necesites
-                    (new CarteraExport($id_informe, $empresa))->store($fileName, 'do_spaces', null, [
-                        'visibility' => 'public'
-                    ]);
-                },
-                function () use ($user_id, $has_empresa, $url, $informeCartera) {
-                    // Lanza el evento cuando el proceso termine
-                    event(new PrivateMessageEvent('informe-cartera-'.$has_empresa.'_'.$user_id, [
-                        'tipo' => 'exito',
-                        'mensaje' => 'Excel de Cartera generado con exito!',
-                        'titulo' => 'Excel generado',
-                        'url_file' => 'porfaolioerpbucket.nyc3.digitaloceanspaces.com/'.$url,
-                        'autoclose' => false
-                    ]));
-                    
-                    // Actualiza el informe auxiliar
-                    $informeCartera->exporta_excel = 2;
-                    $informeCartera->save();
-                }
-            ])->catch(function (\Throwable $e) use ($informeCartera) {
-                $informeCartera->exporta_excel = 0;
-                $informeCartera->save();
-                report($e);
-            })->dispatch();
-
-            return response()->json([
-                'success'=>	true,
-                'url_file' => '',
-                'message'=> 'Se le notificará cuando el informe haya finalizado'
-            ]);
-        } catch (Exception $e) {
-            return response()->json([
-                "success"=>false,
-                'data' => [],
-                "message"=>$e->getMessage()
-            ], 422);
-        }
+        return $this->dispatchExcelReport(
+            $request,
+            InfCartera::class,
+            CarteraExport::class,
+            'cartera',
+            'informe-cartera',
+            'Cartera',
+            [
+                'por_edades' => CarteraEdadesExport::class,
+                'default'    => CarteraExport::class,
+            ]
+        );
     }
 
 }

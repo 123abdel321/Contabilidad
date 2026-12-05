@@ -13,6 +13,7 @@ use App\Helpers\Printers\BalancePdf;
 //JOBS
 use App\Jobs\ProcessInformeBalance;
 use App\Jobs\GenerateBalancePdfJob;
+use App\Http\Controllers\Concerns\ExportsExcelReports;
 //MODELS
 use App\Models\Empresas\Empresa;
 use App\Models\Sistema\PlanCuentas;
@@ -22,6 +23,8 @@ use App\Models\Informes\InfBalanceDetalle;
 
 class BalanceController extends Controller
 {
+    use ExportsExcelReports;
+    
     public $balanceCollection = [];
 
     public function index ()
@@ -215,77 +218,14 @@ class BalanceController extends Controller
 
     public function exportExcel(Request $request)
     {
-        try {
-            $informeBalance = InfBalance::find($request->get('id'));
-
-            if($informeBalance && $informeBalance->exporta_excel == 1) {
-                return response()->json([
-                    'success'=>	true,
-                    'url_file' => '',
-                    'message'=> 'Actualmente se esta generando el excel del balance'
-                ]);
-            }
-
-            if($informeBalance && $informeBalance->exporta_excel == 2) {
-                return response()->json([
-                    'success'=>	true,
-                    'url_file' => $informeBalance->archivo_excel,
-                    'message'=> ''
-                ]);
-            }
-
-            $fileName = 'export/balance_'.uniqid().'.xlsx';
-            $url = $fileName;
-
-            $informeBalance->exporta_excel = 1;
-            $informeBalance->archivo_excel = 'porfaolioerpbucket.nyc3.digitaloceanspaces.com/'.$url;
-            $informeBalance->save();
-
-            $has_empresa = $request->user()['has_empresa'];
-            $user_id = $request->user()->id;
-            $id_informe = $request->get('id');
-
-            $empresa = Empresa::where('token_db', $request->user()['has_empresa'])->first();
-
-            Bus::chain([
-                function () use ($id_informe, $fileName, $empresa) {
-                    // Almacena el archivo en DigitalOcean Spaces o donde lo necesites
-                    (new BalanceExport($id_informe, $empresa))->store($fileName, 'do_spaces', null, [
-                        'visibility' => 'public'
-                    ]);
-                },
-                function () use ($user_id, $has_empresa, $url, $informeBalance) {
-                    // Lanza el evento cuando el proceso termine
-                    event(new PrivateMessageEvent('informe-balance-'.$has_empresa.'_'.$user_id, [
-                        'tipo' => 'exito',
-                        'mensaje' => 'Excel de Balance generado con exito!',
-                        'titulo' => 'Excel generado',
-                        'url_file' => 'porfaolioerpbucket.nyc3.digitaloceanspaces.com/'.$url,
-                        'autoclose' => false
-                    ]));
-                    
-                    // Actualiza el informe auxiliar
-                    $informeBalance->exporta_excel = 2;
-                    $informeBalance->save();
-                }
-            ])->catch(function (\Throwable $e) use ($informeBalance) {
-                $informeBalance->exporta_excel = 0;
-                $informeBalance->save();
-                report($e);
-            })->dispatch();
-
-            return response()->json([
-                'success'=>	true,
-                'url_file' => '',
-                'message'=> 'Se le notificará cuando el informe haya finalizado'
-            ]);
-        } catch (Exception $e) {
-            return response()->json([
-                "success"=>false,
-                'data' => [],
-                "message"=>$e->getMessage()
-            ], 422);
-        }
+        return $this->dispatchExcelReport(
+            $request,
+            InfBalance::class,
+            BalanceExport::class,
+            'balance',
+            'informe-balance',
+            'Balance'
+        );
     }
 
     public function showPdf(Request $request)
