@@ -12,17 +12,22 @@ use App\Models\Sistema\PlanCuentas;
 /**
  * Export del informe CARTERA (modo normal, NO por edades).
  *
- * 8 columnas según blade excel/cartera/cartera.blade.php.
- * 3 reglas de color según nivel (1, 0, resto).
+ * Las columnas dependen del nivel de la cartera (igual que el JS):
+ *  - nivel 1 o 2: 8 columnas base (Cuenta, Nit, Ubicación, Saldo ant, Total fact, Total abono, Saldo fin, Zona)
+ *  - nivel 3: 8 base + Consecutivo, Días, Mora, Comprobante, Concepto (13-14 columnas)
+ *
+ * Colores traducidos del rowCallback del JS.
  */
 class CarteraExport extends ReportExport
 {
     protected ?InfCartera $cabeza = null;
+    protected int $nivel = 1;
 
     public function __construct(int $id, int $empresaId)
     {
         parent::__construct($id, $empresaId);
         $this->cabeza = InfCartera::find($id);
+        $this->nivel  = (int) ($this->cabeza->nivel ?? 1);
     }
 
     protected function title(): string
@@ -31,11 +36,7 @@ class CarteraExport extends ReportExport
         return $tipo ? "CARTERA - {$tipo}" : 'CARTERA';
     }
 
-    /**
-     * Detecta "CUENTAS POR COBRAR" vs "CUENTAS POR PAGAR".
-     * Regla: por prefijo de la cuenta (13 = cobrar, 22 = pagar).
-     * Si mañana tienes un campo tipo_cartera, cambias SOLO este método.
-     */
+    /** Detecta CUENTAS POR COBRAR (13*) vs CUENTAS POR PAGAR (22*). */
     protected function carteraTipoLabel(): ?string
     {
         $idCuenta = $this->cabeza->id_cuenta ?? null;
@@ -51,7 +52,6 @@ class CarteraExport extends ReportExport
         return null;
     }
 
-    /** 4 base + 1 línea de filtros = encabezado de tabla en fila 6. */
     protected function headerOffset(): int
     {
         return 5;
@@ -59,12 +59,14 @@ class CarteraExport extends ReportExport
 
     protected function columns(): array
     {
-        return [
+        $agrupaPorCuenta = ($this->cabeza->agrupar_cartera ?? null) === 'id_cuenta';
+
+        // Columnas base (siempre)
+        $cols = [
             [
-                'header' => 'Cuenta',
+                'header' => 'Cuenta / Documento',
                 'width'  => 20,
-                'value'  => function ($r) {
-                    $agrupaPorCuenta = ($this->cabeza->agrupar_cartera ?? null) === 'id_cuenta';
+                'value'  => function ($r) use ($agrupaPorCuenta) {
                     if ($agrupaPorCuenta) {
                         return $r->nivel == 1 ? $r->cuenta : $r->numero_documento;
                     }
@@ -72,10 +74,9 @@ class CarteraExport extends ReportExport
                 },
             ],
             [
-                'header' => 'Nit',
+                'header' => 'Nit / Nombre',
                 'width'  => 35,
-                'value'  => function ($r) {
-                    $agrupaPorCuenta = ($this->cabeza->agrupar_cartera ?? null) === 'id_cuenta';
+                'value'  => function ($r) use ($agrupaPorCuenta) {
                     if ($agrupaPorCuenta) {
                         return $r->nivel == 1 ? $r->nombre_cuenta : $r->nombre_nit;
                     }
@@ -83,26 +84,54 @@ class CarteraExport extends ReportExport
                 },
             ],
             [
-                'header' => 'Zona',
-                'width'  => 17,
-                'value'  => function ($r) {
-                    $partes = explode('-', (string) $r->apartamento_nit);
-                    return $partes[1] ?? '';
-                },
-            ],
-            [
                 'header' => 'Ubicación',
-                'width'  => 17,
+                'width'  => 20,
                 'value'  => function ($r) {
                     $partes = explode('-', (string) $r->apartamento_nit);
                     return $partes[0] ?? '';
                 },
             ],
-            ['header' => 'Saldo anterior', 'width' => 20, 'key' => 'saldo_anterior', 'type' => 'money'],
-            ['header' => 'Total factura',  'width' => 20, 'key' => 'total_facturas',  'type' => 'money'],
-            ['header' => 'Total abono',    'width' => 20, 'key' => 'total_abono',     'type' => 'money'],
-            ['header' => 'Saldo final',    'width' => 20, 'key' => 'saldo',           'type' => 'money'],
+            [
+                'header' => 'Documento ref.',
+                'width'  => 20,
+                'key'    => 'documento_referencia',
+            ],
         ];
+
+        // En nivel 3 se muestran columnas extra
+        if ($this->nivel === 3) {
+            $cols[] = ['header' => 'Fecha',        'width' => 18, 'key' => 'fecha_manual',      'type' => 'date'];
+            $cols[] = ['header' => 'Consecutivo',  'width' => 18, 'key' => 'consecutivo'];
+            $cols[] = ['header' => 'Días',         'width' => 15, 'key' => 'dias_cumplidos'];
+            $cols[] = ['header' => 'Mora',         'width' => 15, 'key' => 'mora',              'type' => 'money'];
+        }
+
+        // Saldos (siempre)
+        $cols[] = ['header' => 'Saldo anterior', 'width' => 20, 'key' => 'saldo_anterior', 'type' => 'money'];
+        $cols[] = ['header' => 'Total factura',  'width' => 20, 'key' => 'total_facturas',  'type' => 'money'];
+        $cols[] = ['header' => 'Total abono',    'width' => 20, 'key' => 'total_abono',     'type' => 'money'];
+        $cols[] = ['header' => 'Saldo final',    'width' => 20, 'key' => 'saldo',           'type' => 'money'];
+
+        // Extra de nivel 3
+        if ($this->nivel === 3) {
+            $cols[] = [
+                'header' => 'Comprobante',
+                'width'  => 30,
+                'value'  => function ($r) {
+                    if ($r->nivel != 3) return '';
+                    return $r->codigo_comprobante
+                        ? trim($r->codigo_comprobante . ' - ' . $r->nombre_comprobante)
+                        : '';
+                },
+            ];
+            $cols[] = [
+                'header' => 'Concepto',
+                'width'  => 35,
+                'value'  => fn($r) => $r->nivel == 3 ? $r->concepto : '',
+            ];
+        }
+
+        return $cols;
     }
 
     protected function baseQuery(): Builder
@@ -110,20 +139,106 @@ class CarteraExport extends ReportExport
         return InfCarteraDetalle::where('id_cartera', $this->id)->orderBy('id');
     }
 
-    /** 3 reglas de color del blade cartera.blade.php. */
+    /**
+     * Traduce el rowCallback del JS a claves de styles().
+     * Orden EXACTO del JS (importa porque hay returns tempranos).
+     */
     protected function rowStyle($row): ?string
     {
-        if ($row->nivel == 1) return 'nivel-1';
-        if ($row->nivel == 0) return 'nivel-0';
-        return 'normal';
+        $nivelData  = (int) $row->nivel;
+        $naturaleza = (int) $row->naturaleza_cuenta;
+
+        // 1) Alerta por naturaleza y saldo (nivel 2)
+        if ($naturaleza == 0 && $nivelData == 2) {
+            if ((int) $row->saldo_anterior < 0 || (int) $row->saldo < 0) {
+                return 'highlight-error';
+            }
+        }
+        if ($naturaleza == 1 && $nivelData == 2) {
+            if ((int) $row->saldo_anterior > 0 || (int) $row->saldo > 0) {
+                return 'highlight-error';
+            }
+        }
+
+        // 2) Nivel 1
+        if ($this->nivel == 1) {
+            if ($nivelData == 0) return 'nivel-0';
+            if ($nivelData == 9) return 'nivel-9-40';
+            if (!empty($row->errores)) return 'error-40';
+            return null;
+        }
+
+        // 3) Nivel 2
+        if ($this->nivel == 2) {
+            if ($nivelData == 9) return 'nivel-9-60';
+            if ($nivelData == 0) return 'nivel-0';
+
+            if ($nivelData == 1) {
+                if (!empty($row->errores)) return 'error-55';
+
+                $doc = (string) ($row->numero_documento ?? '');
+                if (in_array($doc, ['TOTALES POR COBRAR', 'CUENTAS POR COBRAR'], true)) {
+                    return 'cobrar-40';
+                }
+                if (in_array($doc, ['TOTALES POR PAGAR', 'CUENTAS POR PAGAR'], true)) {
+                    return 'pagar-40';
+                }
+                return 'nivel-1-40';
+            }
+            return null;
+        }
+
+        // 4) Nivel 3
+        if ($this->nivel == 3) {
+            if ($nivelData == 9) return 'nivel-9-70';
+            if ($nivelData == 0) return 'nivel-0';
+
+            if ($nivelData == 1) {
+                if (!empty($row->errores)) return 'error-55';
+
+                $doc = (string) ($row->numero_documento ?? '');
+                if (in_array($doc, ['TOTALES POR COBRAR', 'CUENTAS POR COBRAR'], true)) {
+                    return 'cobrar-40';
+                }
+                if (in_array($doc, ['TOTALES POR PAGAR', 'CUENTAS POR PAGAR'], true)) {
+                    return 'pagar-40';
+                }
+                return 'nivel-1-15';
+            }
+
+            if ($nivelData == 2) return 'nivel-2-20';
+            return null;
+        }
+
+        return null;
     }
 
     protected function styles(): array
     {
         return [
-            'nivel-1' => ['fill' => 'B3DBED', 'color' => '000000', 'bold' => true],
-            'nivel-0' => ['fill' => '1C4587', 'color' => 'FFFFFF', 'bold' => true],
-            'normal'  => ['fill' => 'FFFFFF', 'color' => '000000', 'bold' => false],
+            // Nivel 0 (cabecera de cartera)
+            'nivel-0'      => ['fill' => '1C4587', 'color' => 'FFFFFF', 'bold' => true],
+
+            // Nivel 9 (totales)
+            'nivel-9-40'   => ['fill' => '66BCDC', 'color' => '000000', 'bold' => true],
+            'nivel-9-60'   => ['fill' => '4DA9CE', 'color' => '000000', 'bold' => true],
+            'nivel-9-70'   => ['fill' => '3E9BC4', 'color' => '000000', 'bold' => true],
+
+            // Nivel 1 (subtotales)
+            'nivel-1-40'   => ['fill' => '66BCDC', 'color' => '000000', 'bold' => true],
+            'nivel-1-15'   => ['fill' => 'C2E3EF', 'color' => '000000', 'bold' => true],
+
+            // Nivel 2
+            'nivel-2-20'   => ['fill' => 'B3DBED', 'color' => '000000', 'bold' => false],
+
+            // Cobrar / Pagar
+            'cobrar-40'    => ['fill' => '66D1CA', 'color' => '000000', 'bold' => true],
+            'pagar-40'     => ['fill' => '66D17B', 'color' => '000000', 'bold' => true],
+
+            // Errores
+            'error-40'     => ['fill' => 'E06666', 'color' => 'FFFFFF', 'bold' => false],
+            'error-55'     => ['fill' => 'D14040', 'color' => 'FFFFFF', 'bold' => false],
+            'highlight-error' => ['fill' => 'D14040', 'color' => 'FFFFFF', 'bold' => true],
         ];
     }
 
