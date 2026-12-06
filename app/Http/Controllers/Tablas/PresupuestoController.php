@@ -69,7 +69,7 @@ class PresupuestoController extends Controller
 
             $total = (clone $query)->count();
 
-            $data = $query->orderBy('id')
+            $data = $query->orderBy('cuenta')->orderBy('id')
                 ->skip((int) $request->get('start', 0))
                 ->take((int) $request->get('length', 30))
                 ->get();
