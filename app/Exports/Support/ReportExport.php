@@ -52,6 +52,7 @@ abstract class ReportExport implements
     public const MONEY = '#,##0.00';
     public const DATE  = 'dd/mm/yyyy';
     public const DEFAULT_LOGO = 'https://app.portafolioerp.com/img/logo_contabilidad.png';
+    public const LOGO_BUCKET = 'https://porfaolioerpbucket.nyc3.digitaloceanspaces.com';
 
     /** Texto del footer corporativo (marca blanca de Portafolio ERP). */
     public const FOOTER_BRAND = 'Generado por Portafolio ERP · app.portafolioerp.com';
@@ -450,29 +451,59 @@ abstract class ReportExport implements
         }
     }
 
-    /** Devuelve una ruta local para la imagen (descarga y cachea si es URL). */
+    /**
+     * Devuelve una ruta local para la imagen.
+     *  - URL completa (http/https) -> descarga y cachea.
+     *  - Ruta relativa (ej. "logos_empresas/xxx.jpg") -> prefija LOGO_BUCKET y descarga.
+     *  - Ruta local existente -> la usa tal cual.
+     *  - Vacío/null -> null (sin logo).
+     */
     private function resolveImage(string $src): ?string
     {
-        if (!preg_match('#^https?://#i', $src)) {
-            return is_file($src) ? $src : null;
+        if ($src === '') {
+            return null;
         }
 
+        // 1) Ruta absoluta local existente -> usar tal cual
+        if (is_file($src)) {
+            return $src;
+        }
+
+        // 2) URL completa -> descarga directa
+        if (preg_match('#^https?://#i', $src)) {
+            return $this->downloadAndCache($src);
+        }
+
+        // 3) Ruta relativa -> prefijar bucket de DO Spaces
+        $url = rtrim(self::LOGO_BUCKET, '/') . '/' . ltrim($src, '/');
+        return $this->downloadAndCache($url);
+    }
+
+    /** Descarga una URL y la cachea en storage/app/report-logos. */
+    private function downloadAndCache(string $url): ?string
+    {
         $dir = storage_path('app/report-logos');
         if (!is_dir($dir)) @mkdir($dir, 0775, true);
 
-        $cached = glob($dir . '/' . md5($src) . '.*');
+        $key    = md5($url);
+        $cached = glob($dir . '/' . $key . '.*');
         if ($cached) return $cached[0];
 
-        $res = Http::timeout(5)->get($src);
-        if (!$res->successful()) return null;
+        try {
+            $res = Http::timeout(5)->get($url);
+            if (!$res->successful()) return null;
+        } catch (\Throwable $e) {
+            report($e);
+            return null;
+        }
 
-        $tmp = $dir . '/' . md5($src) . '.tmp';
+        $tmp = $dir . '/' . $key . '.tmp';
         file_put_contents($tmp, $res->body());
 
         $info = @getimagesize($tmp);
         if (!$info) { @unlink($tmp); return null; }
 
-        $final = $dir . '/' . md5($src) . image_type_to_extension($info[2]);
+        $final = $dir . '/' . $key . image_type_to_extension($info[2]);
         rename($tmp, $final);
 
         return $final;
