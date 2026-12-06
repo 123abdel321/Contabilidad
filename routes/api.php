@@ -479,7 +479,10 @@ Route::group(['middleware' => ['auth:sanctum']], function() {
             Route::put('presupuesto', 'update');
             Route::put('presupuesto-valor', 'updateValor');
             Route::put('presupuesto-grupo', 'grupo');
+            Route::put('presupuesto-copiar', 'copiar');
+            Route::put('presupuesto-pegar', 'pegar');
         });
+        
         //ADMINISTRADORAS -> NOMINA
         Route::controller(AdministradorasController::class)->group(function () {
             Route::get('administradoras', 'generate');

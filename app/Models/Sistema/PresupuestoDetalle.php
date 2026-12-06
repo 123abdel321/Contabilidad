@@ -35,5 +35,28 @@ class PresupuestoDetalle extends Model
         'noviembre',
         'diciembre',
         'auxiliar',
+        'created_by',
+        'updated_by',
+    ];
+
+    protected $casts = [
+        'id_presupuesto' => 'integer',
+        'id_padre'       => 'integer',
+        'es_grupo'       => 'boolean',
+        'auxiliar'       => 'integer',
+        'presupuesto'    => 'float',
+        'diferencia'     => 'float',
+        'enero'          => 'float',
+        'febrero'        => 'float',
+        'marzo'          => 'float',
+        'abril'          => 'float',
+        'mayo'           => 'float',
+        'junio'          => 'float',
+        'julio'          => 'float',
+        'agosto'         => 'float',
+        'septiembre'     => 'float',
+        'octubre'        => 'float',
+        'noviembre'      => 'float',
+        'diciembre'      => 'float',
     ];
 }

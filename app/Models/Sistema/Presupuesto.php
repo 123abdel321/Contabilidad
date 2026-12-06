@@ -18,6 +18,14 @@ class Presupuesto extends Model
         'periodo',
         'tipo',
         'presupuesto',
+        'created_by',
+        'updated_by',
+    ];
+
+    protected $casts = [
+        'periodo'     => 'integer',
+        'tipo'        => 'integer',
+        'presupuesto' => 'float',
     ];
 
     public function detalle()

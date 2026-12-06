@@ -18,8 +18,8 @@ class PlanCuentas extends Model
 
     protected $fillable = [
         'id_padre',
-        'id_tipo_cuenta',
         'id_impuesto',
+        'id_tipo_cuenta',
         'id_exogena_formato',
         'id_exogena_formato_concepto',
         'id_exogena_formato_columna',
@@ -30,15 +30,15 @@ class PlanCuentas extends Model
         'exige_documento_referencia',
         'exige_concepto',
         'exige_centro_costos',
-		'naturaleza_cuenta',
-		'naturaleza_ingresos',
-		'naturaleza_egresos',
-		'naturaleza_compras',
-		'naturaleza_ventas',
-		'cuenta_corriente',
+        'naturaleza_cuenta',
+        'naturaleza_ingresos',
+        'naturaleza_egresos',
+        'naturaleza_compras',
+        'naturaleza_ventas',
+        'cuenta_corriente',
         'orden',
         'created_by',
-        'updated_by'
+        'updated_by',
     ];
 
     public function impuesto()

@@ -2,189 +2,268 @@
 
 namespace App\Services;
 
-use DB;
+use Illuminate\Support\Facades\DB;
+use App\Models\Sistema\PlanCuentas;
 use App\Models\Sistema\Presupuesto;
 use App\Models\Sistema\PresupuestoDetalle;
-use App\Models\Sistema\PlanCuentas;
-use Illuminate\Support\Facades\Log;
 
 class PresupuestoService
 {
+    public const MESES = [
+        'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+        'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+    ];
+
+    public const CAMPOS = ['presupuesto', ...self::MESES];
+
     /**
-     * Sincroniza una cuenta con todos los presupuestos activos.
-     * 
-     * @param int $cuentaId ID de la cuenta en plan_cuentas (ya actualizada)
-     * @param int $userId ID del usuario
-     * @param string|null $oldCuenta Número de cuenta ANTES de actualizar (para buscarlo en presupuesto)
+     * auxiliar:
+     *   0 = cuenta padre (agrupadora)
+     *   1 = cuenta auxiliar (hoja)
+     *   2 = fila de totales
      */
-    public function syncAccountWithBudgets(int $cuentaId, int $userId, ?string $oldCuenta = null): void
+    public function generar(Presupuesto $presupuesto): void
     {
-        $cuenta = PlanCuentas::find($cuentaId);
-        if (!$cuenta || !$cuenta->auxiliar) {
-            return;
-        }
+        $prefijo = $presupuesto->tipo == 1 ? '4' : '5';
 
-        $tipoPresupuesto = $this->getTipoPresupuestoFromCuenta($cuenta);
-        if ($tipoPresupuesto === null) {
-            return;
-        }
-
-        $anioActual = date('Y');
-        $presupuestos = Presupuesto::where('tipo', $tipoPresupuesto)
-            ->where('periodo', $anioActual)
-            ->get();
-
-        if ($presupuestos->isEmpty()) {
-            return;
-        }
-
-        foreach ($presupuestos as $presupuesto) {
-            // Buscar por el número de cuenta VIEJO (si se proporcionó) o el nuevo
-            $searchCuenta = $oldCuenta ?? $cuenta->cuenta;
-            
-            $detalle = PresupuestoDetalle::where('id_presupuesto', $presupuesto->id)
-                ->where('cuenta', $searchCuenta)
-                ->first();
-
-            if (!$detalle) {
-                // Si no existe, crear nuevo registro con ceros
-                PresupuestoDetalle::create([
-                    'id_presupuesto' => $presupuesto->id,
-                    'id_padre' => $cuenta->id_padre,
-                    'cuenta' => $cuenta->cuenta,
-                    'nombre' => $cuenta->nombre,
-                    'auxiliar' => 1,
-                    'presupuesto' => 0,
-                    'diferencia' => 0,
-                    'enero' => 0,
-                    'febrero' => 0,
-                    'marzo' => 0,
-                    'abril' => 0,
-                    'mayo' => 0,
-                    'junio' => 0,
-                    'julio' => 0,
-                    'agosto' => 0,
-                    'septiembre' => 0,
-                    'octubre' => 0,
-                    'noviembre' => 0,
-                    'diciembre' => 0,
-                    'created_by' => $userId,
-                    'updated_by' => $userId,
-                ]);
-            } else {
-                // Actualizar con los nuevos valores (número de cuenta y nombre)
-                $detalle->update([
-                    'cuenta' => $cuenta->cuenta,
-                    'nombre' => $cuenta->nombre,
-                    'id_padre' => $cuenta->id_padre,
-                    'updated_by' => $userId,
-                ]);
-            }
-        }
-
-        // Recalcular totales del primer presupuesto (opcional, según necesidad)
-        if ($presupuestos->isNotEmpty()) {
-            $this->recalculateTotals($presupuestos->first()->id);
-        }
-    }
-
-    private function getTipoPresupuestoFromCuenta(PlanCuentas $cuenta): ?int
-    {
-        $primerDigito = substr($cuenta->cuenta, 0, 1);
-        if ($primerDigito === '4') return 1;
-        if ($primerDigito === '5') return 2;
-        return null;
-    }
-
-    private function recalculateTotals(int $presupuestoId): void
-    {
-        $sumas = PresupuestoDetalle::where('id_presupuesto', $presupuestoId)
+        $hojas = PlanCuentas::where('cuenta', 'LIKE', $prefijo . '%')
             ->where('auxiliar', 1)
-            ->select(
-                DB::raw('SUM(presupuesto) as total_presupuesto'),
-                DB::raw('SUM(diferencia) as total_diferencia'),
-                DB::raw('SUM(enero) as total_enero'),
-                DB::raw('SUM(febrero) as total_febrero'),
-                DB::raw('SUM(marzo) as total_marzo'),
-                DB::raw('SUM(abril) as total_abril'),
-                DB::raw('SUM(mayo) as total_mayo'),
-                DB::raw('SUM(junio) as total_junio'),
-                DB::raw('SUM(julio) as total_julio'),
-                DB::raw('SUM(agosto) as total_agosto'),
-                DB::raw('SUM(septiembre) as total_septiembre'),
-                DB::raw('SUM(octubre) as total_octubre'),
-                DB::raw('SUM(noviembre) as total_noviembre'),
-                DB::raw('SUM(diciembre) as total_diciembre')
-            )->first();
-
-        if ($sumas) {
-            PresupuestoDetalle::where('id_presupuesto', $presupuestoId)
-                ->where('auxiliar', 2)
-                ->update([
-                    'presupuesto' => $sumas->total_presupuesto ?? 0,
-                    'diferencia' => $sumas->total_diferencia ?? 0,
-                    'enero' => $sumas->total_enero ?? 0,
-                    'febrero' => $sumas->total_febrero ?? 0,
-                    'marzo' => $sumas->total_marzo ?? 0,
-                    'abril' => $sumas->total_abril ?? 0,
-                    'mayo' => $sumas->total_mayo ?? 0,
-                    'junio' => $sumas->total_junio ?? 0,
-                    'julio' => $sumas->total_julio ?? 0,
-                    'agosto' => $sumas->total_agosto ?? 0,
-                    'septiembre' => $sumas->total_septiembre ?? 0,
-                    'octubre' => $sumas->total_octubre ?? 0,
-                    'noviembre' => $sumas->total_noviembre ?? 0,
-                    'diciembre' => $sumas->total_diciembre ?? 0,
-                ]);
-        }
-
-        $this->updateParentRows($presupuestoId);
-    }
-
-    private function updateParentRows(int $presupuestoId): void
-    {
-        $parents = PresupuestoDetalle::where('id_presupuesto', $presupuestoId)
-            ->where('auxiliar', 0)
+            ->with('padre')
             ->get();
 
-        foreach ($parents as $parent) {
-            $sumHijos = PresupuestoDetalle::where('id_presupuesto', $presupuestoId)
-                ->where('id_padre', $parent->id)
-                ->select(
-                    DB::raw('SUM(presupuesto) as total_presupuesto'),
-                    DB::raw('SUM(diferencia) as total_diferencia'),
-                    DB::raw('SUM(enero) as total_enero'),
-                    DB::raw('SUM(febrero) as total_febrero'),
-                    DB::raw('SUM(marzo) as total_marzo'),
-                    DB::raw('SUM(abril) as total_abril'),
-                    DB::raw('SUM(mayo) as total_mayo'),
-                    DB::raw('SUM(junio) as total_junio'),
-                    DB::raw('SUM(julio) as total_julio'),
-                    DB::raw('SUM(agosto) as total_agosto'),
-                    DB::raw('SUM(septiembre) as total_septiembre'),
-                    DB::raw('SUM(octubre) as total_octubre'),
-                    DB::raw('SUM(noviembre) as total_noviembre'),
-                    DB::raw('SUM(diciembre) as total_diciembre')
-                )->first();
+        $filas = [];
 
-            if ($sumHijos) {
-                $parent->update([
-                    'presupuesto' => $sumHijos->total_presupuesto ?? 0,
-                    'diferencia' => $sumHijos->total_diferencia ?? 0,
-                    'enero' => $sumHijos->total_enero ?? 0,
-                    'febrero' => $sumHijos->total_febrero ?? 0,
-                    'marzo' => $sumHijos->total_marzo ?? 0,
-                    'abril' => $sumHijos->total_abril ?? 0,
-                    'mayo' => $sumHijos->total_mayo ?? 0,
-                    'junio' => $sumHijos->total_junio ?? 0,
-                    'julio' => $sumHijos->total_julio ?? 0,
-                    'agosto' => $sumHijos->total_agosto ?? 0,
-                    'septiembre' => $sumHijos->total_septiembre ?? 0,
-                    'octubre' => $sumHijos->total_octubre ?? 0,
-                    'noviembre' => $sumHijos->total_noviembre ?? 0,
-                    'diciembre' => $sumHijos->total_diciembre ?? 0,
-                ]);
+        foreach ($hojas as $hoja) {
+            $filas[$hoja->cuenta] = $this->fila($presupuesto->id, $hoja);
+
+            if ($hoja->padre) {
+                $filas[$hoja->padre->cuenta] ??= $this->fila($presupuesto->id, $hoja->padre);
             }
         }
+
+        ksort($filas, SORT_STRING);
+
+        $total = $this->fila($presupuesto->id, null);
+
+        // Totales arriba y abajo (dos filas distintas con los mismos valores)
+        $filas = [$total, ...array_values($filas), $total];
+
+        foreach (array_chunk($filas, 200) as $chunk) {
+            PresupuestoDetalle::insert($chunk);
+        }
+
+        $this->recalcular($presupuesto->id);
+    }
+
+    /**
+     * Reparte un valor anual en 12 meses sin perder centavos.
+     * El residuo va a diciembre.
+     */
+    public function repartir(float $valor): array
+    {
+        $mes   = round($valor / 12, 2);
+        $meses = array_fill(0, 12, $mes);
+        $meses[11] = round($valor - $mes * 11, 2);
+
+        return array_combine(self::MESES, $meses);
+    }
+
+    /**
+     * Regla única de qué fila es editable.
+     * - Hoja sin agrupar      => editable
+     * - Padre agrupado        => editable
+     * - Cualquier otra        => NO editable
+     */
+    public static function esEditable(PresupuestoDetalle $d): bool
+    {
+        return match ((int) $d->auxiliar) {
+            1       => !$d->es_grupo,
+            0       => (bool) $d->es_grupo,
+            default => false,
+        };
+    }
+
+    /**
+     * Actualiza una celda concreta y recalcula todo el presupuesto.
+     */
+    public function actualizarCelda(
+        PresupuestoDetalle $detalle,
+        string $campo,
+        float $valor,
+        bool $repartir
+    ): void {
+        $detalle->{$campo} = $valor;
+
+        if ($campo === 'presupuesto' && $repartir) {
+            foreach ($this->repartir($valor) as $mes => $v) {
+                $detalle->{$mes} = $v;
+            }
+        }
+
+        $detalle->diferencia = round($detalle->presupuesto - $this->sumaMeses($detalle), 2);
+        $detalle->updated_by = request()->user()->id;
+        $detalle->save();
+
+        $this->recalcular($detalle->id_presupuesto);
+    }
+
+    /**
+     * Copia enero a los 12 meses. El Ppto general pasa a ser 12 × enero.
+     */
+    public function copiarEnero(PresupuestoDetalle $detalle): void
+    {
+        $valor = (float) $detalle->enero;
+
+        foreach (self::MESES as $mes) {
+            $detalle->{$mes} = $valor;
+        }
+
+        $detalle->presupuesto = round($valor * 12, 2);
+        $detalle->diferencia  = 0;
+        $detalle->updated_by  = request()->user()->id;
+        $detalle->save();
+
+        $this->recalcular($detalle->id_presupuesto);
+    }
+
+    /**
+     * Aplica muchas celdas de una vez:
+     * [['id' => 1, 'campo' => 'enero', 'valor' => 100], ...]
+     * Recalcula UNA sola vez por presupuesto al final.
+     */
+    public function actualizarLote(array $celdas, bool $repartir = false): array
+    {
+        $porId    = collect($celdas)->groupBy('id');
+        $detalles = PresupuestoDetalle::whereIn('id', $porId->keys()->all())
+            ->get()
+            ->keyBy('id');
+
+        $actualizadas = 0;
+        $omitidas     = 0;
+
+        DB::connection('sam')->transaction(function () use (
+            $porId, $detalles, $repartir, &$actualizadas, &$omitidas
+        ) {
+            $presupuestos = [];
+
+            foreach ($porId as $id => $items) {
+                $detalle = $detalles->get($id);
+
+                if (!$detalle || !self::esEditable($detalle)) {
+                    $omitidas += $items->count();
+                    continue;
+                }
+
+                foreach ($items as $c) {
+                    $detalle->{$c['campo']} = (float) $c['valor'];
+
+                    if ($c['campo'] === 'presupuesto' && $repartir) {
+                        foreach ($this->repartir((float) $c['valor']) as $mes => $v) {
+                            $detalle->{$mes} = $v;
+                        }
+                    }
+                    $actualizadas++;
+                }
+
+                $detalle->diferencia = round($detalle->presupuesto - $this->sumaMeses($detalle), 2);
+                $detalle->updated_by = request()->user()->id;
+                $detalle->save();
+
+                $presupuestos[$detalle->id_presupuesto] = true;
+            }
+
+            foreach (array_keys($presupuestos) as $idPresupuesto) {
+                $this->recalcular($idPresupuesto);
+            }
+        });
+
+        return ['actualizadas' => $actualizadas, 'omitidas' => $omitidas];
+    }
+
+    /**
+     * Agrupa / desagrupa una cuenta padre.
+     */
+    public function cambiarGrupo(PresupuestoDetalle $padre, bool $activar): void
+    {
+        $hijas = PresupuestoDetalle::where('id_presupuesto', $padre->id_presupuesto)
+            ->where('auxiliar', 1)
+            ->where('cuenta', 'LIKE', $padre->cuenta . '%');
+
+        // Al agrupar, el padre arranca con la suma de sus hijas.
+        if ($activar) {
+            foreach (self::CAMPOS as $c) {
+                $padre->{$c} = (clone $hijas)->sum($c);
+            }
+        }
+
+        $padre->es_grupo   = $activar;
+        $padre->diferencia = round($padre->presupuesto - $this->sumaMeses($padre), 2);
+        $padre->updated_by = request()->user()->id;
+        $padre->save();
+
+        (clone $hijas)->update([
+            'es_grupo'   => $activar,
+            'updated_by' => request()->user()->id,
+        ]);
+
+        $this->recalcular($padre->id_presupuesto);
+    }
+
+    /**
+     * Recalcula padres no agrupados y totales en una sola pasada.
+     */
+    public function recalcular(int $idPresupuesto): void
+    {
+        DB::connection('sam')->transaction(function () use ($idPresupuesto) {
+            $filas  = PresupuestoDetalle::where('id_presupuesto', $idPresupuesto)->get();
+            $hojas  = $filas->where('auxiliar', 1);
+            $padres = $filas->where('auxiliar', 0);
+
+            foreach ($padres as $padre) {
+                if ($padre->es_grupo) {
+                    // Agrupado: manda el valor propio del padre.
+                    $padre->diferencia = round($padre->presupuesto - $this->sumaMeses($padre), 2);
+                } else {
+                    // No agrupado: suma de sus hojas.
+                    $hijas = $hojas->filter(
+                        fn ($h) => str_starts_with((string) $h->cuenta, (string) $padre->cuenta)
+                    );
+
+                    foreach ([...self::CAMPOS, 'diferencia'] as $c) {
+                        $padre->{$c} = round($hijas->sum($c), 2);
+                    }
+                }
+
+                $padre->save();
+            }
+
+            foreach ($filas->where('auxiliar', 2) as $total) {
+                foreach ([...self::CAMPOS, 'diferencia'] as $c) {
+                    $total->{$c} = round($padres->sum($c), 2);
+                }
+                $total->save();
+            }
+        });
+    }
+
+    private function sumaMeses(PresupuestoDetalle $d): float
+    {
+        return array_sum(array_map(fn ($m) => (float) $d->{$m}, self::MESES));
+    }
+
+    private function fila(int $idPresupuesto, ?PlanCuentas $cuenta): array
+    {
+        $base = array_fill_keys([...self::CAMPOS, 'diferencia'], 0);
+
+        return $base + [
+            'id_presupuesto' => $idPresupuesto,
+            'id_padre'       => $cuenta && $cuenta->auxiliar ? $cuenta->id_padre : null,
+            'es_grupo'       => false,
+            'cuenta'         => $cuenta->cuenta ?? '',
+            'nombre'         => $cuenta->nombre ?? 'TOTALES',
+            'auxiliar'       => $cuenta ? $cuenta->auxiliar : 2,
+            'created_by'     => request()->user()->id,
+            'updated_by'     => request()->user()->id,
+        ];
     }
 }

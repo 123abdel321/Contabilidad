@@ -6,27 +6,23 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-        Schema::create('presupuestos', function (Blueprint $table) {
+        Schema::connection('sam')->create('presupuestos', function (Blueprint $table) {
             $table->id();
             $table->string('periodo', 60)->nullable();
-            $table->integer('tipo')->default(0)->comment('0:Ingresos, 1:Gastos');
-            $table->decimal('presupuesto', 15)->default(0);
+            $table->integer('tipo')->default(0)->comment('1:Ingresos, 2:Gastos');
+            $table->decimal('presupuesto', 18, 2)->default(0);
             $table->integer('created_by')->nullable();
             $table->integer('updated_by')->nullable();
             $table->timestamps();
+
+            $table->unique(['periodo', 'tipo'], 'presupuestos_periodo_tipo_unique');
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        Schema::dropIfExists('presupuestos');
+        Schema::connection('sam')->dropIfExists('presupuestos');
     }
 };
