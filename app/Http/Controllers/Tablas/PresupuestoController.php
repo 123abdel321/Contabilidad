@@ -347,7 +347,7 @@ class PresupuestoController extends Controller
         $presupuesto = PresupuestoDetalle::where('id_presupuesto', $idPresupuesto)
             ->where('auxiliar', 2)
             ->first();
-        dd($idPresupuest, $presupuesto);
+        dd($idPresupuesto, $presupuesto);
         return PresupuestoDetalle::where('id_presupuesto', $idPresupuesto)
             ->where('auxiliar', 2)
             ->first();
