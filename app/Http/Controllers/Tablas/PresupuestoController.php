@@ -344,6 +344,10 @@ class PresupuestoController extends Controller
 
     private function totales(int $idPresupuesto): ?PresupuestoDetalle
     {
+        $presupuesto = PresupuestoDetalle::where('id_presupuesto', $idPresupuesto)
+            ->where('auxiliar', 2)
+            ->first();
+        dd($idPresupuest, $presupuesto);
         return PresupuestoDetalle::where('id_presupuesto', $idPresupuesto)
             ->where('auxiliar', 2)
             ->first();
