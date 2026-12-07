@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
-use App\Models\Portafolio\PlanCuentas;
+use App\Models\Sistema\PlanCuentas;
 use App\Models\Sistema\Presupuesto;
 use App\Models\Sistema\PresupuestoDetalle;
 
