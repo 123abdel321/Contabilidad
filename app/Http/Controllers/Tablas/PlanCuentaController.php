@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Tablas;
 
-use Exception;
 use Throwable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Validator;
 use App\Services\PresupuestoService;
@@ -23,13 +23,19 @@ class PlanCuentaController extends Controller
     public function __construct(PresupuestoService $presupuestoService)
     {
         $this->presupuestoService = $presupuestoService;
+
         $this->messages = [
-            'id.exists' => 'El id debe existir en la tabla de centro de costos.',
-            'required'  => 'El campo :attribute es requerido.',
-            'numeric'   => 'El campo :attribute debe ser un numero',
-            'string'    => 'El campo :attribute debe ser texto',
-            'unique'    => 'El :attribute :input ya existe en la tabla de familias',
-            'max'       => 'El :attribute no debe tener más de :max caracteres',
+            'id.exists'     => 'El id debe existir en la tabla de centro de costos.',
+            'required'      => 'El campo :attribute es requerido.',
+            'numeric'       => 'El campo :attribute debe ser un numero',
+            'string'        => 'El campo :attribute debe ser texto',
+            'unique'        => 'El :attribute :input ya existe en la tabla de familias',
+            'max'           => 'El :attribute no debe tener más de :max caracteres',
+            'integer'       => 'El campo :attribute debe ser un entero.',
+            'min'           => 'El campo :attribute debe ser mayor o igual a :min.',
+            'required_with' => 'El campo :attribute es requerido cuando se elige :values.',
+            'boolean'       => 'El campo :attribute debe ser verdadero o falso.',
+            'exists'        => 'El :attribute es inválido.',
         ];
     }
 
@@ -119,7 +125,6 @@ class PlanCuentaController extends Controller
                 'message' => 'Plan de cuentas generadas con exito!',
             ]);
         } catch (Throwable $e) {
-            DB::connection('sam')->rollback();
             return response()->json([
                 'success' => false,
                 'data'    => [],
@@ -133,28 +138,48 @@ class PlanCuentaController extends Controller
         $rules = [
             'id_padre'    => 'nullable|exists:sam.plan_cuentas,id',
             'id_impuesto' => 'nullable|exists:sam.impuestos,id',
-            'cuenta'      => [
+
+            'id_exogena_formato' => [
+                'nullable',
+                'integer',
+                'exists:sam.exogena_formatos,id',
+                'required_with:id_exogena_formato_concepto,id_exogena_formato_columna',
+            ],
+            'id_exogena_formato_concepto' => [
+                'nullable',
+                'integer',
+                Rule::exists('sam.exogena_formato_conceptos', 'id')
+                    ->where('id_exogena_formato', $request->get('id_exogena_formato')),
+            ],
+            'id_exogena_formato_columna' => [
+                'nullable',
+                'integer',
+                Rule::exists('sam.exogena_formato_columnas', 'id')
+                    ->where('id_exogena_formato', $request->get('id_exogena_formato')),
+            ],
+
+            'order' => 'nullable|integer|min:0',
+
+            'cuenta' => [
                 'required',
                 function ($attribute, $value, $fail) use ($request) {
                     $cuentaPadre = PlanCuentas::find($request->get('id_padre'));
-                    if ($cuentaPadre) {
-                        $cuentaNueva = $cuentaPadre->cuenta . '' . $value;
-                        $search = PlanCuentas::whereCuenta($cuentaNueva)->first();
-                        if ($search) {
-                            $fail("La cuenta " . $cuentaNueva . " ya existe.");
-                        }
+                    $cuentaNueva = ($cuentaPadre->cuenta ?? '') . $value;
+
+                    if (PlanCuentas::whereCuenta($cuentaNueva)->exists()) {
+                        $fail("La cuenta " . $cuentaNueva . " ya existe.");
                     }
                 },
             ],
-            'nombre'                    => 'required',
-            'exige_nit'                 => 'required|boolean',
-            'exige_documento_referencia'=> 'required|boolean',
-            'exige_concepto'            => 'required|boolean',
-            'exige_centro_costos'       => 'required|boolean',
-            'naturaleza_ingresos'       => 'nullable|boolean',
-            'naturaleza_egresos'        => 'nullable|boolean',
-            'naturaleza_compras'        => 'nullable|boolean',
-            'naturaleza_ventas'         => 'nullable|boolean',
+            'nombre'                     => 'required',
+            'exige_nit'                  => 'required|boolean',
+            'exige_documento_referencia' => 'required|boolean',
+            'exige_concepto'             => 'required|boolean',
+            'exige_centro_costos'        => 'required|boolean',
+            'naturaleza_ingresos'        => 'nullable|boolean',
+            'naturaleza_egresos'         => 'nullable|boolean',
+            'naturaleza_compras'         => 'nullable|boolean',
+            'naturaleza_ventas'          => 'nullable|boolean',
         ];
 
         $validator = Validator::make($request->all(), $rules, $this->messages);
@@ -170,6 +195,12 @@ class PlanCuentaController extends Controller
         DB::connection('sam')->beginTransaction();
 
         try {
+            // Formato -> Concepto -> Columna en cascada:
+            // si no hay formato, concepto y columna se guardan en null.
+            $idFormato  = $request->get('id_exogena_formato');
+            $idConcepto = $idFormato ? $request->get('id_exogena_formato_concepto') : null;
+            $idColumna  = $idFormato ? $request->get('id_exogena_formato_columna') : null;
+
             $cuentaPadre = '';
 
             if ($request->get('id_padre')) {
@@ -185,9 +216,9 @@ class PlanCuentaController extends Controller
                 'nombre'                       => $request->get('nombre'),
                 'auxiliar'                     => 1,
                 'id_impuesto'                  => $request->get('id_impuesto'),
-                'id_exogena_formato'           => $request->get('id_exogena_formato'),
-                'id_exogena_formato_concepto'  => $request->get('id_exogena_formato_concepto'),
-                'id_exogena_formato_columna'   => $request->get('id_exogena_formato_columna'),
+                'id_exogena_formato'           => $idFormato,
+                'id_exogena_formato_concepto'  => $idConcepto,
+                'id_exogena_formato_columna'   => $idColumna,
                 'exige_nit'                    => $request->get('exige_nit'),
                 'exige_documento_referencia'   => $request->get('exige_documento_referencia'),
                 'exige_concepto'               => $request->get('exige_concepto'),
@@ -197,6 +228,7 @@ class PlanCuentaController extends Controller
                 'naturaleza_egresos'           => $request->get('naturaleza_egresos'),
                 'naturaleza_compras'           => $request->get('naturaleza_compras'),
                 'naturaleza_ventas'            => $request->get('naturaleza_ventas'),
+                'orden'                        => $request->get('order'),
                 'created_by'                   => request()->user()->id,
                 'updated_by'                   => request()->user()->id,
             ]);
@@ -237,18 +269,56 @@ class PlanCuentaController extends Controller
     public function update(Request $request)
     {
         $rules = [
-            'id'                        => 'required|exists:sam.plan_cuentas,id',
-            'id_padre'                  => 'nullable|exists:sam.plan_cuentas,id',
-            'id_impuesto'               => 'nullable|exists:sam.impuestos,id',
-            'nombre'                    => 'required',
-            'exige_nit'                 => 'required|boolean',
-            'exige_documento_referencia'=> 'required|boolean',
-            'exige_concepto'            => 'required|boolean',
-            'exige_centro_costos'       => 'required|boolean',
-            'naturaleza_ingresos'       => 'nullable|boolean',
-            'naturaleza_egresos'        => 'nullable|boolean',
-            'naturaleza_compras'        => 'nullable|boolean',
-            'naturaleza_ventas'         => 'nullable|boolean',
+            'id'          => 'required|exists:sam.plan_cuentas,id',
+            'id_padre'    => 'nullable|exists:sam.plan_cuentas,id',
+            'id_impuesto' => 'nullable|exists:sam.impuestos,id',
+
+            'id_exogena_formato' => [
+                'nullable',
+                'integer',
+                'exists:sam.exogena_formatos,id',
+                'required_with:id_exogena_formato_concepto,id_exogena_formato_columna',
+            ],
+            'id_exogena_formato_concepto' => [
+                'nullable',
+                'integer',
+                Rule::exists('sam.exogena_formato_conceptos', 'id')
+                    ->where('id_exogena_formato', $request->get('id_exogena_formato')),
+            ],
+            'id_exogena_formato_columna' => [
+                'nullable',
+                'integer',
+                Rule::exists('sam.exogena_formato_columnas', 'id')
+                    ->where('id_exogena_formato', $request->get('id_exogena_formato')),
+            ],
+
+            'order' => 'nullable|integer|min:0',
+
+            'cuenta' => [
+                'required',
+                function ($attribute, $value, $fail) use ($request) {
+                    $cuentaPadre = PlanCuentas::find($request->get('id_padre'));
+                    $cuentaNueva = ($cuentaPadre->cuenta ?? '') . $value;
+
+                    $existe = PlanCuentas::where('cuenta', $cuentaNueva)
+                        ->where('id', '!=', $request->get('id'))
+                        ->exists();
+
+                    if ($existe) {
+                        $fail("La cuenta " . $cuentaNueva . " ya existe.");
+                    }
+                },
+            ],
+
+            'nombre'                     => 'required',
+            'exige_nit'                  => 'required|boolean',
+            'exige_documento_referencia' => 'required|boolean',
+            'exige_concepto'             => 'required|boolean',
+            'exige_centro_costos'        => 'required|boolean',
+            'naturaleza_ingresos'        => 'nullable|boolean',
+            'naturaleza_egresos'         => 'nullable|boolean',
+            'naturaleza_compras'         => 'nullable|boolean',
+            'naturaleza_ventas'          => 'nullable|boolean',
         ];
 
         $validator = Validator::make($request->all(), $rules, $this->messages);
@@ -268,6 +338,11 @@ class PlanCuentaController extends Controller
             $oldCuenta   = $cuentaVieja->cuenta;
             $oldPadreId  = $cuentaVieja->id_padre;
 
+            // Cascada: sin formato, concepto y columna quedan null.
+            $idFormato  = $request->get('id_exogena_formato');
+            $idConcepto = $idFormato ? $request->get('id_exogena_formato_concepto') : null;
+            $idColumna  = $idFormato ? $request->get('id_exogena_formato_columna') : null;
+
             $cuentaPadre = '';
 
             if ($request->get('id_padre')) {
@@ -280,6 +355,11 @@ class PlanCuentaController extends Controller
                 $auxiliar = 0;
             }
 
+            // Regla de negocio: un padre (auxiliar = 0) no lleva exógena.
+            if ($auxiliar === 0) {
+                $idFormato = $idConcepto = $idColumna = null;
+            }
+
             PlanCuentas::where('id', $request->get('id'))->update([
                 'id_padre'                    => $request->get('id_padre'),
                 'cuenta'                      => $cuentaPadre . $request->get('cuenta'),
@@ -290,9 +370,9 @@ class PlanCuentaController extends Controller
                 'exige_documento_referencia'  => $request->get('exige_documento_referencia'),
                 'exige_concepto'              => $request->get('exige_concepto'),
                 'exige_centro_costos'         => $request->get('exige_centro_costos'),
-                'id_exogena_formato'          => $request->get('id_exogena_formato'),
-                'id_exogena_formato_concepto' => $request->get('id_exogena_formato_concepto'),
-                'id_exogena_formato_columna'  => $request->get('id_exogena_formato_columna'),
+                'id_exogena_formato'          => $idFormato,
+                'id_exogena_formato_concepto' => $idConcepto,
+                'id_exogena_formato_columna'  => $idColumna,
                 'naturaleza_cuenta'           => $request->get('naturaleza_cuenta'),
                 'naturaleza_ingresos'         => $request->get('naturaleza_ingresos'),
                 'naturaleza_egresos'          => $request->get('naturaleza_egresos'),
@@ -415,7 +495,7 @@ class PlanCuentaController extends Controller
 
     public function comboCuenta(Request $request)
     {
-        $totalRows  = min(max((int) $request->input('totalRows', 40), 1), 100);
+        $totalRows   = min(max((int) $request->input('totalRows', 40), 1), 100);
         $comprobante = null;
         $naturaleza  = 'naturaleza_cuenta';
 

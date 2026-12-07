@@ -459,6 +459,7 @@ Route::group(['middleware' => ['auth:sanctum']], function() {
         Route::controller(ExogenaController::class)->group(function () {
             Route::get('exogena', 'generate');
             Route::get('exogena-show', 'show');
+            Route::get('exogena/estado', 'estado');
             Route::get('exogena/formato', 'comboFormato');
             Route::get('exogena/columna', 'comboFormatoColumna');
             Route::get('get-formato-data/{id}', 'getFormatoData');

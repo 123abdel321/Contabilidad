@@ -25,8 +25,8 @@ class ExogenaFormatoConcepto extends Model
         return $this->belongsTo(ExogenaFormato::class, 'id_exogena_formato', 'id');
     }
 
-    public function cuentaExogenaFormato()
+    public function cuentas()
     {
-        return $this->hasMany(ExogenaFormato::class, 'id_exogena_formato', 'id');
+        return $this->hasMany(PlanCuentas::class, 'id_exogena_formato_concepto', 'id');
     }
 }
