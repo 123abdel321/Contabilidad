@@ -104,265 +104,6 @@ function initSelect2Causar() {
 }
 
 function initTablesCausar() {
-    causar_nomina_table = $('#causarNominaTable').DataTable({
-        pageLength: 100,
-        dom: 'Brtip',
-        paging: true,
-        responsive: false,
-        processing: true,
-        serverSide: true,
-        fixedHeader: true,
-        deferLoading: 0,
-        initialLoad: false,
-        language: {
-            ...lenguajeDatatable,
-            info: "",
-            infoEmpty: "",
-            infoFiltered: "",
-        },
-        ordering: false,
-        sScrollX: "100%",
-        scrollX: true,
-        fixedColumns : {
-            left: 0,
-            right : 1,
-        },
-        ajax:  {
-            type: "GET",
-            headers: headers,
-            url: base_url + 'causar-periodos-pago',
-            data: function ( d ) {
-                d.meses = $('#meses_causar_nomina_filter').val();
-                d.periodos = getPeriodosSeleccionados();
-            }
-        },
-        columns: [
-            {"data":'fecha_periodo'},
-            {
-                "data": function (row, type, set){
-                    if (row.empleado) {
-                        return row.empleado.numero_documento
-                    }
-                    return '';
-                }, className: 'dt-body-right'
-            },
-            {
-                "data": function (row, type, set){
-                    if (row.empleado) {
-                        return row.empleado.nombre_completo
-                    }
-                    return '';
-                }
-            },
-            {
-                "data": function (row, type, set){
-                    if (row.estado == 1) {
-                        return '<span class="badge rounded-pill bg-info">CAUSADO</span>';
-                    }
-                    if (row.estado == 2) {
-                        return '<span class="badge rounded-pill bg-success">PAGADO</span>';
-                    }
-                    return '<span class="badge rounded-pill bg-dark">PENDIENTE</span>';
-                }
-            },
-            {"data":'fecha_inicio_periodo_formatted'},
-            {"data":'fecha_fin_periodo_formatted'},
-            {
-                "data": function (row, type, set){
-                    if (row.sum_detalles) {
-                        const formatted = new Intl.NumberFormat('ja-JP').format(row.sum_detalles.devengados);
-                        const parts = formatted.split('.');
-                        return `<b style="color: #01a401; font-weight: 600;" ${parts.length > 1 ? `data-decimal=".${parts[1]}"` : ''}>${parts[0]}</b>`;
-                    }
-                    return `<b style="color: #01a401; font-weight: 600;">${new Intl.NumberFormat('ja-JP').format(0)}</b>`;
-                }, 
-                className: 'dt-body-right'
-            },
-            {
-                "data": function (row, type, set){
-                    if (row.sum_detalles) {
-                        const formatted = new Intl.NumberFormat('ja-JP').format(row.sum_detalles.deducciones ? row.sum_detalles.deducciones * -1 : 0);
-                        const parts = formatted.split('.');
-                        return `<b style="color: red; font-weight: 600;" ${parts.length > 1 ? `data-decimal=".${parts[1]}"` : ''}>${parts[0]}</b>`;
-                    }
-                    return `<b style="color: red; font-weight: 600;">${new Intl.NumberFormat('ja-JP').format(0)}</b>`;
-                }, 
-                className: 'dt-body-right'
-            },
-            {
-                "data": function (row, type, set){
-                    if (row.sum_detalles) {
-                        const formatted = new Intl.NumberFormat('ja-JP').format(row.sum_detalles.neto);
-                        const parts = formatted.split('.');
-                        return `<b style="color: #01a401; font-weight: 600;" ${parts.length > 1 ? `data-decimal=".${parts[1]}"` : ''}>${parts[0]}</b>`;
-                    }
-                    return `<b style="color: #01a401; font-weight: 600;">${new Intl.NumberFormat('ja-JP').format(0)}</b>`;
-                }, 
-                className: 'dt-body-right'
-            },
-            {
-                "data": function (row, type, set){
-                    let botonesEstado = '';
-
-                    if (row.estado == 0) {
-                        botonesEstado = `
-                            <span id="causarnomina_${row.id}" href="javascript:void(0)" class="btn badge bg-gradient-primary causar-nomina" style="margin-bottom: 0rem !important; min-width: 50px;">Causar</span>
-                            <span id="causandonomina_${row.id}" class="badge bg-gradient-danger" style="margin-bottom: 0rem !important; min-width: 50px; display: none;">
-                                <b style="opacity: 0.3; text-transform: math-auto;">Causar</b>
-                                <i style="position: absolute; color: white; font-size: 15px; margin-left: -32px; margin-top: -2px;" class="fas fa-spinner fa-spin"></i>
-                            </span>
-                        `;
-                    } else if (row.estado == 1) {
-                        botonesEstado = `
-                            <span id="descausarnomina_${row.id}" href="javascript:void(0)" class="btn badge bg-gradient-danger descausar-nomina" style="margin-bottom: 0rem !important; min-width: 50px;">Descausar</span>
-                            <span id="descausandonomina_${row.id}" class="badge bg-gradient-danger" style="margin-bottom: 0rem !important; min-width: 50px; display: none;">
-                                <b style="opacity: 0.3; text-transform: math-auto;">Descausar</b>
-                                <i style="position: absolute; color: white; font-size: 15px; margin-left: -35px; margin-top: -2px;" class="fas fa-spinner fa-spin"></i>
-                            </span>
-                        `;
-                    }
-
-                    const botonDetalle = `
-                        <span id="detallenomina_${row.id}_${row.id_empleado}" href="javascript:void(0)" class="btn badge bg-gradient-success detalle-nomina" style="margin-bottom: 0rem !important; min-width: 50px;">Ver detalle</span>
-                        <span id="detallandonomina_${row.id}" class="badge bg-gradient-success" style="margin-bottom: 0rem !important; min-width: 50px; display: none;">
-                            <b style="opacity: 0.3; text-transform: math-auto;">Ver detalle</b>
-                            <i style="position: absolute; color: white; font-size: 15px; margin-left: -35px; margin-top: -2px;" class="fas fa-spinner fa-spin"></i>
-                        </span>
-                    `;
-
-                    const puedeEnviar = (row.estado == 1 || row.estado == 2);
-                    const botonEnviar = puedeEnviar ? `
-                        <span id="enviarnomina_${row.id}" href="javascript:void(0)" class="btn badge bg-gradient-info enviar-nomina" style="margin-bottom: 0rem !important; min-width: 50px;">Enviar</span>
-                    ` : '';
-
-                    return `
-                        ${botonesEstado}
-                        ${botonDetalle}
-                        ${botonEnviar}
-                    `;
-                }
-            }
-        ],
-        rowGroup: {
-            dataSrc: 'fecha_periodo',
-            startRender: null // Desactiva la fila de grupo automática
-        },
-        columnDefs: [
-            { targets: 0, visible: false } // Oculta la columna del "Empleado"
-        ],
-        drawCallback: function () {
-            const api = this.api();
-            const rows = api.rows({ page: 'current' }).nodes();
-            const data = api.rows({ page: 'current' }).data();
-
-            let lastGroup = null;
-            let groupTotals = { devengado: 0, deduccion: 0, neto: 0 };
-            let $lastGroupRow = null;
-
-            $('.group-header-causar, .group-footer-causar').remove();
-
-            data.each(function (row, i) {
-                const groupKey = `${row.fecha_inicio_periodo_formatted} - ${row.fecha_fin_periodo_formatted}`;
-                const $row = $(rows[i]);
-
-                // Si se detecta nuevo grupo
-                if (lastGroup !== groupKey) {
-                    // Si había un grupo anterior, insertar su footer al final de sus datos
-                    if (lastGroup !== null && $lastGroupRow) {
-                        const footerRow = $(`
-                            <tr class="group-footer-causar" style="background-color: white; font-weight: bold;">
-                                <td colspan="5" class="text-end" style="letter-spacing: 4px;">TOTALES</td>
-                                <td class="text-end"><b style="color: #01a401;">${formatNumberWithSmallDecimals(groupTotals.devengado)}</b></td>
-                                <td class="text-end"><b style="color: red;">${formatNumberWithSmallDecimals(groupTotals.deduccion * -1)}</b></td>
-                                <td class="text-end"><b style="color: #01a401;">${formatNumberWithSmallDecimals(groupTotals.neto)}</b></td>
-                                <td></td>
-                            </tr>
-                        `);
-                        $lastGroupRow.after(footerRow);
-                    }
-
-                    // IDs del periodo (vienen del backend en grupos)
-                    const uniquePeriodIds = (api.ajax.json()?.grupos?.[row.fecha_periodo] || []).map(p => p.id);
-
-                    const groupRow = $(`
-                        <tr class="group-header-causar" style="background-color: #d9e9ff !important; font-weight: bold; cursor: pointer;" data-group="${groupKey}">
-                            <td colspan="9">
-                                <div style="display: flex; align-items: center;">
-
-                                    <div class="group-toggle" title="Clic para expandir o contraer" style="display: flex; align-items: center; white-space: nowrap;">
-                                        <span class="toggle-btn">
-                                            <i class="fas fa-minus-square toggle-icon"></i>
-                                        </span>
-                                        <b style="font-weight: 500; font-size: 14px;">Periodo desde <b>${row.fecha_inicio_periodo_formatted}</b> hasta <b>${row.fecha_fin_periodo_formatted}</b></b>
-                                        <span class="group-hint">(clic para expandir/contraer)</span>
-                                    </div>
-
-                                    <div style="margin-left: 25px; white-space: nowrap;">
-                                        <label class="causar-chip" onclick="event.stopPropagation()" title="Marcar para causar el periodo">
-                                            <input class="check-causar-periodo" type="checkbox" data-periodo-ids="${uniquePeriodIds.join(',')}">
-                                            <span>Seleccionar Periodo (${uniquePeriodIds.length} empleados)</span>
-                                        </label>
-                                    </div>
-
-                                </div>
-                            </td>
-                        </tr>
-                    `);
-
-                    $row.before(groupRow);
-
-                    lastGroup = groupKey;
-                    groupTotals = { devengado: 0, deduccion: 0, neto: 0 };
-                }
-
-                // Sumar los valores
-                groupTotals.devengado += parseFloat(row.sum_detalles?.devengados ?? 0);
-                groupTotals.deduccion += parseFloat(row.sum_detalles?.deducciones ?? 0);
-                groupTotals.neto += parseFloat(row.sum_detalles?.neto ?? 0);
-
-                // Guardar referencia a la última fila del grupo
-                $lastGroupRow = $row;
-            });
-
-            // Agregar footer del último grupo
-            if (lastGroup !== null && $lastGroupRow) {
-                const footerRow = $(`
-                    <tr class="group-footer-causar" style="background-color: white; font-weight: bold;">
-                        <td colspan="5" class="text-end" style="letter-spacing: 4px;">TOTALES</td>
-                        <td class="text-end"><b style="color: #01a401;">${formatNumberWithSmallDecimals(groupTotals.devengado)}</b></td>
-                        <td class="text-end"><b style="color: red;">${formatNumberWithSmallDecimals(groupTotals.deduccion * -1)}</b></td>
-                        <td class="text-end"><b style="color: #01a401;">${formatNumberWithSmallDecimals(groupTotals.neto)}</b></td>
-                        <td></td>
-                    </tr>
-                `);
-                $lastGroupRow.after(footerRow);
-            }
-
-            // Manejo de colapsar/expandir grupos
-            $('.group-header-causar').off('click').on('click', function (e) {
-                const target = $(e.target);
-                if (target.hasClass('form-check-input') || target.closest('.form-check-label').length) {
-                    return;
-                }
-
-                const $this = $(this);
-                const $icon = $this.find('.toggle-icon');
-                let $next = $this.next();
-
-                while ($next.length && !$next.hasClass('group-header-causar')) {
-                    if (!$next.hasClass('group-footer-causar')) $next.toggle();
-                    $next = $next.next();
-                }
-
-                $icon.toggleClass('fa-minus-square fa-plus-square');
-            });
-
-            setTimeout(function() {
-                updateCausarNominaButton();
-            }, 100);
-        }
-    });
-
     periodo_pago_detalle_table = $('#periodoPagoDetalleTable').DataTable({
         pageLength: -1,
         deferRender: true,
@@ -487,183 +228,8 @@ function initTablesCausar() {
         ]
     });
 
-    if (causar_nomina_table) {
-        causar_nomina_table.on('click', '.calcular-nomina', function() {
-            const id = this.id.split('_')[1];
-            const data = getDataById(id, causar_nomina_table);
-
-            $.ajax({
-                url: base_url + 'calcular-nomina',
-                method: 'POST',
-                data: JSON.stringify({
-                    mes: $('#meses_causar_nomina_filter').val(),
-                    id: [id]
-                }),
-                headers: headers,
-                dataType: 'json',
-            }).done((res) => {
-                if(res.success){
-                    causar_nomina_table.ajax.reload();
-                    agregarToast('exito', 'Causación exitosa', 'Causación generada con exito!', true );
-                } else {
-                    agregarToast('error', 'Causación errada', res.message);
-                }
-            }).fail((res) => {
-                agregarToast('error', 'Causación errada', res.message);
-            });
-        });
-
-        causar_nomina_table.on('click', '.detalle-nomina', function () {
-
-            const id = this.id.split('_')[1];
-            const id_empleado = this.id.split('_')[2];
-
-            $(`#detallenomina_${id}_${id_empleado}`).hide();
-            $(`#detallandonomina_${id}`).show();
-
-            id_periodo_pago = id;
-            id_empleado_causar = id_empleado;
-
-            periodo_pago_detalle_table.ajax.reload(function (res) {
-                $(`#detallenomina_${id}_${id_empleado}`).show();
-                $(`#detallandonomina_${id}`).hide();
-
-                if (!res.success) {
-                    agregarToast('error', 'Consulta errada', 'Error al consultar detalle');
-                    return;
-                }
-
-                if (!res.data.length) {
-                    agregarToast('info', 'Periodo sin detalles', 'El periodo no tiene detalles');
-                    return;
-                }
-
-                const periodo  = res.data[0].periodo_pago || {};
-                const emp      = res.empleado || periodo.empleado || {};
-                const t        = res.totales;
-                const nombre   = emp.nombre_completo || '—';
-                const dv       = emp.digito_verificacion ? `-${emp.digito_verificacion}` : '';
-
-                // Empleado
-                const $img = $('#pp_avatar_img');
-                $('#pp_avatar_initials').text(ppIniciales(nombre));
-                $img.hide().off('load error');
-
-                if (emp.logo_nit) {
-                    $img.on('load', function () { $(this).show(); })
-                        .on('error', function () { $(this).hide(); })
-                        .attr('src', bucketUrl + emp.logo_nit);
-                } else {
-                    $img.removeAttr('src');
-                }
-                $('#pp_nombre').text(nombre);
-                $('#pp_documento').text(`${emp.numero_documento || '—'}${dv}`);
-                $('#pp_email').text(emp.email || 'Sin correo');
-                $('#pp_telefono').text(emp.telefono_1 || 'Sin teléfono');
-
-                // Contrato
-                const c = emp.contrato_actual || {};
-                $('#pp_tipo_contrato').text(ppTermino[c.termino] || '—');
-                $('#pp_tipo_salario').text(ppTipoSalario[c.tipo_salario] ?? '—');
-                $('#pp_salario_base').text(c.salario ? ppMoney.format(c.salario) : '—');
-                $('#pp_inicio_contrato').text(ppFecha(c.fecha_inicio_contrato));
-
-                // Estado (ajusta el mapeo a los valores reales de tu campo "estado")
-                const estados = { 0: ['Pendiente', 'pend'], 1: ['Causado', 'ok'] };
-                const [txt, cls] = estados[periodo.estado] || ['—', ''];
-                $('#pp_estado').text(txt).removeClass('ok pend').addClass(cls);
-
-                // Totales
-                ppCountUp('#devengado_detalle_total', t.devengados);
-                ppCountUp('#deduccion_detalle_total', t.deducciones);
-                ppCountUp('#neto_detalle_total', t.neto);
-                $('#pp_footer_neto').text(ppMoney.format(t.neto));
-
-                const pctDed = t.devengados > 0 ? (t.deducciones / t.devengados) * 100 : 0;
-                $('#pp_pct_deduccion').text(`${pctDed.toFixed(1)}% del devengado`);
-                $('#pp_bar_ded').css('width', pctDed + '%');
-                $('#pp_bar_net').css('width', (100 - pctDed) + '%');
-
-                $('#periodoPagoDetalleModal').modal('show');
-                setTimeout(() => $('#periodoPagoDetalleTable').DataTable().columns.adjust(), 250);
-            });
-        });
-
-        causar_nomina_table.on('click', '.causar-nomina', function() {
-            const id = this.id.split('_')[1];
-
-            $(`#causarnomina_${id}`).hide();
-            $(`#causandonomina_${id}`).show();
-
-            $('#causarNominaBtn').hide();
-            $('#causarNominaLoading').show();
-
-            // Llamada AJAX para causar nómina
-            $.ajax({
-                url: base_url + 'causar-nomina',
-                method: 'POST',
-                data: JSON.stringify({
-                    ids_periodos_pago: [id],
-                }),
-                headers: headers,
-                dataType: 'json',
-            }).done((res) => {
-                if(res.success){
-                    agregarToast('exito', 'Causación exitosa', 'Nómina causada con éxito!', true);
-                    causar_nomina_table.ajax.reload();
-                } else {
-                    agregarToast('error', 'Causación errada', res.message);
-                }
-            }).fail((err) => {
-                var mensaje = err.responseJSON.message;
-                var errorsMsg = arreglarMensajeError(mensaje);
-                agregarToast('error', 'Causación errada', errorsMsg);
-            }).always(() => {
-                $('#causarNominaBtn').show();
-                $('#causarNominaLoading').hide();
-
-                $(`#causarnomina_${id}`).show();
-                $(`#causandonomina_${id}`).hide();
-            });
-        });
-
-        causar_nomina_table.on('click', '.descausar-nomina', function() {
-            const id = this.id.split('_')[1];
-
-            $(`#descausarnomina_${id}`).hide();
-            $(`#descausandonomina_${id}`).show();
-
-            // Llamada AJAX para causar nómina
-            $.ajax({
-                url: base_url + 'descausar-nomina',
-                method: 'POST',
-                data: JSON.stringify({
-                    ids_periodos_pago: [id],
-                }),
-                headers: headers,
-                dataType: 'json',
-            }).done((res) => {
-                if(res.success){
-                    agregarToast('exito', 'Causación exitosa', 'Nómina causada con éxito!', true);
-                    causar_nomina_table.ajax.reload();
-                } else {
-                    agregarToast('error', 'Causación errada', res.message);
-                }
-            }).fail((err) => {
-                var mensaje = err.responseJSON.message;
-                var errorsMsg = arreglarMensajeError(mensaje);
-                agregarToast('error', 'Causación errada', errorsMsg);
-            }).always(() => {
-                $(`#descausarnomina_${id}`).show();
-                $(`#descausandonomina_${id}`).hide();
-            });
-        });
-
-        $('#pp_btn_print').on('click', () => window.print()); 
-    }
+    initCausarNomina();
 }
-
-
 
 function initComboMes(inputId) {
     // Obtener fecha actual
@@ -1259,6 +825,442 @@ function initParafiscales() {
     activar_parafiscales = true;
 }
 
+function initCausarNomina() {
+    causar_nomina_table = $('#causarNominaTable').DataTable({
+        pageLength: 100,
+        dom: 'Brtip',
+        paging: true,
+        responsive: false,
+        processing: true,
+        serverSide: true,
+        fixedHeader: true,
+        deferLoading: 0,
+        initialLoad: false,
+        language: {
+            ...lenguajeDatatable,
+            info: "",
+            infoEmpty: "",
+            infoFiltered: "",
+        },
+        ordering: false,
+        sScrollX: "100%",
+        scrollX: true,
+        fixedColumns : {
+            left: 0,
+            right : 1,
+        },
+        ajax:  {
+            type: "GET",
+            headers: headers,
+            url: base_url + 'causar-periodos-pago',
+            data: function ( d ) {
+                d.meses = $('#meses_causar_nomina_filter').val();
+                d.periodos = getPeriodosSeleccionados();
+            }
+        },
+        columns: [
+            {"data":'fecha_periodo'},
+            {
+                "data": function (row, type, set){
+                    if (row.empleado) {
+                        return row.empleado.numero_documento
+                    }
+                    return '';
+                }, className: 'dt-body-right'
+            },
+            {
+                "data": function (row, type, set){
+                    if (row.empleado) {
+                        return row.empleado.nombre_completo
+                    }
+                    return '';
+                }
+            },
+            {
+                "data": function (row, type, set){
+                    if (row.estado == 1) {
+                        return '<span class="badge rounded-pill bg-info">CAUSADO</span>';
+                    }
+                    if (row.estado == 2) {
+                        return '<span class="badge rounded-pill bg-success">PAGADO</span>';
+                    }
+                    return '<span class="badge rounded-pill bg-dark">PENDIENTE</span>';
+                }
+            },
+            {"data":'fecha_inicio_periodo_formatted'},
+            {"data":'fecha_fin_periodo_formatted'},
+            {
+                "data": function (row, type, set){
+                    if (row.sum_detalles) {
+                        const formatted = new Intl.NumberFormat('ja-JP').format(row.sum_detalles.devengados);
+                        const parts = formatted.split('.');
+                        return `<b style="color: #01a401; font-weight: 600;" ${parts.length > 1 ? `data-decimal=".${parts[1]}"` : ''}>${parts[0]}</b>`;
+                    }
+                    return `<b style="color: #01a401; font-weight: 600;">${new Intl.NumberFormat('ja-JP').format(0)}</b>`;
+                }, 
+                className: 'dt-body-right'
+            },
+            {
+                "data": function (row, type, set){
+                    if (row.sum_detalles) {
+                        const formatted = new Intl.NumberFormat('ja-JP').format(row.sum_detalles.deducciones ? row.sum_detalles.deducciones * -1 : 0);
+                        const parts = formatted.split('.');
+                        return `<b style="color: red; font-weight: 600;" ${parts.length > 1 ? `data-decimal=".${parts[1]}"` : ''}>${parts[0]}</b>`;
+                    }
+                    return `<b style="color: red; font-weight: 600;">${new Intl.NumberFormat('ja-JP').format(0)}</b>`;
+                }, 
+                className: 'dt-body-right'
+            },
+            {
+                "data": function (row, type, set){
+                    if (row.sum_detalles) {
+                        const formatted = new Intl.NumberFormat('ja-JP').format(row.sum_detalles.neto);
+                        const parts = formatted.split('.');
+                        return `<b style="color: #01a401; font-weight: 600;" ${parts.length > 1 ? `data-decimal=".${parts[1]}"` : ''}>${parts[0]}</b>`;
+                    }
+                    return `<b style="color: #01a401; font-weight: 600;">${new Intl.NumberFormat('ja-JP').format(0)}</b>`;
+                }, 
+                className: 'dt-body-right'
+            },
+            {
+                "data": function (row, type, set){
+                    let botonesEstado = '';
+
+                    if (row.estado == 0) {
+                        botonesEstado = `
+                            <span id="causarnomina_${row.id}" href="javascript:void(0)" class="btn badge bg-gradient-primary causar-nomina" style="margin-bottom: 0rem !important; min-width: 50px;">Causar</span>
+                            <span id="causandonomina_${row.id}" class="badge bg-gradient-danger" style="margin-bottom: 0rem !important; min-width: 50px; display: none;">
+                                <b style="opacity: 0.3; text-transform: math-auto;">Causar</b>
+                                <i style="position: absolute; color: white; font-size: 15px; margin-left: -32px; margin-top: -2px;" class="fas fa-spinner fa-spin"></i>
+                            </span>
+                        `;
+                    } else if (row.estado == 1) {
+                        botonesEstado = `
+                            <span id="descausarnomina_${row.id}" href="javascript:void(0)" class="btn badge bg-gradient-danger descausar-nomina" style="margin-bottom: 0rem !important; min-width: 50px;">Descausar</span>
+                            <span id="descausandonomina_${row.id}" class="badge bg-gradient-danger" style="margin-bottom: 0rem !important; min-width: 50px; display: none;">
+                                <b style="opacity: 0.3; text-transform: math-auto;">Descausar</b>
+                                <i style="position: absolute; color: white; font-size: 15px; margin-left: -35px; margin-top: -2px;" class="fas fa-spinner fa-spin"></i>
+                            </span>
+                        `;
+                    }
+
+                    const botonDetalle = `
+                        <span id="detallenomina_${row.id}_${row.id_empleado}" href="javascript:void(0)" class="btn badge bg-gradient-success detalle-nomina" style="margin-bottom: 0rem !important; min-width: 50px;">Ver detalle</span>
+                        <span id="detallandonomina_${row.id}" class="badge bg-gradient-success" style="margin-bottom: 0rem !important; min-width: 50px; display: none;">
+                            <b style="opacity: 0.3; text-transform: math-auto;">Ver detalle</b>
+                            <i style="position: absolute; color: white; font-size: 15px; margin-left: -35px; margin-top: -2px;" class="fas fa-spinner fa-spin"></i>
+                        </span>
+                    `;
+
+                    const puedeEnviar = (row.estado == 1 || row.estado == 2);
+                    const botonEnviar = puedeEnviar ? `
+                        <span id="enviarnomina_${row.id}" href="javascript:void(0)" class="btn badge bg-gradient-info enviar-nomina" style="margin-bottom: 0rem !important; min-width: 50px;">Enviar</span>
+                    ` : '';
+
+                    return `
+                        ${botonesEstado}
+                        ${botonDetalle}
+                        ${botonEnviar}
+                    `;
+                }
+            }
+        ],
+        rowGroup: {
+            dataSrc: 'fecha_periodo',
+            startRender: null // Desactiva la fila de grupo automática
+        },
+        columnDefs: [
+            { targets: 0, visible: false } // Oculta la columna del "Empleado"
+        ],
+        drawCallback: function () {
+            const api = this.api();
+            const rows = api.rows({ page: 'current' }).nodes();
+            const data = api.rows({ page: 'current' }).data();
+
+            let lastGroup = null;
+            let groupTotals = { devengado: 0, deduccion: 0, neto: 0 };
+            let $lastGroupRow = null;
+
+            $('.group-header-causar, .group-footer-causar').remove();
+
+            data.each(function (row, i) {
+                const groupKey = `${row.fecha_inicio_periodo_formatted} - ${row.fecha_fin_periodo_formatted}`;
+                const $row = $(rows[i]);
+
+                // Si se detecta nuevo grupo
+                if (lastGroup !== groupKey) {
+                    // Si había un grupo anterior, insertar su footer al final de sus datos
+                    if (lastGroup !== null && $lastGroupRow) {
+                        const footerRow = $(`
+                            <tr class="group-footer-causar" style="background-color: white; font-weight: bold;">
+                                <td colspan="5" class="text-end" style="letter-spacing: 4px;">TOTALES</td>
+                                <td class="text-end"><b style="color: #01a401;">${formatNumberWithSmallDecimals(groupTotals.devengado)}</b></td>
+                                <td class="text-end"><b style="color: red;">${formatNumberWithSmallDecimals(groupTotals.deduccion * -1)}</b></td>
+                                <td class="text-end"><b style="color: #01a401;">${formatNumberWithSmallDecimals(groupTotals.neto)}</b></td>
+                                <td></td>
+                            </tr>
+                        `);
+                        $lastGroupRow.after(footerRow);
+                    }
+
+                    // IDs del periodo (vienen del backend en grupos)
+                    const uniquePeriodIds = (api.ajax.json()?.grupos?.[row.fecha_periodo] || []).map(p => p.id);
+
+                    const groupRow = $(`
+                        <tr class="group-header-causar" style="background-color: #d9e9ff !important; font-weight: bold; cursor: pointer;" data-group="${groupKey}">
+                            <td colspan="9">
+                                <div style="display: flex; align-items: center;">
+
+                                    <div class="group-toggle" title="Clic para expandir o contraer" style="display: flex; align-items: center; white-space: nowrap;">
+                                        <span class="toggle-btn">
+                                            <i class="fas fa-minus-square toggle-icon"></i>
+                                        </span>
+                                        <b style="font-weight: 500; font-size: 14px;">Periodo desde <b>${row.fecha_inicio_periodo_formatted}</b> hasta <b>${row.fecha_fin_periodo_formatted}</b></b>
+                                        <span class="group-hint">(clic para expandir/contraer)</span>
+                                    </div>
+
+                                    <div style="margin-left: 25px; white-space: nowrap;">
+                                        <label class="causar-chip" onclick="event.stopPropagation()" title="Marcar para causar el periodo">
+                                            <input class="check-causar-periodo" type="checkbox" data-periodo-ids="${uniquePeriodIds.join(',')}">
+                                            <span>Seleccionar Periodo (${uniquePeriodIds.length} empleados)</span>
+                                        </label>
+                                    </div>
+
+                                </div>
+                            </td>
+                        </tr>
+                    `);
+
+                    $row.before(groupRow);
+
+                    lastGroup = groupKey;
+                    groupTotals = { devengado: 0, deduccion: 0, neto: 0 };
+                }
+
+                // Sumar los valores
+                groupTotals.devengado += parseFloat(row.sum_detalles?.devengados ?? 0);
+                groupTotals.deduccion += parseFloat(row.sum_detalles?.deducciones ?? 0);
+                groupTotals.neto += parseFloat(row.sum_detalles?.neto ?? 0);
+
+                // Guardar referencia a la última fila del grupo
+                $lastGroupRow = $row;
+            });
+
+            // Agregar footer del último grupo
+            if (lastGroup !== null && $lastGroupRow) {
+                const footerRow = $(`
+                    <tr class="group-footer-causar" style="background-color: white; font-weight: bold;">
+                        <td colspan="5" class="text-end" style="letter-spacing: 4px;">TOTALES</td>
+                        <td class="text-end"><b style="color: #01a401;">${formatNumberWithSmallDecimals(groupTotals.devengado)}</b></td>
+                        <td class="text-end"><b style="color: red;">${formatNumberWithSmallDecimals(groupTotals.deduccion * -1)}</b></td>
+                        <td class="text-end"><b style="color: #01a401;">${formatNumberWithSmallDecimals(groupTotals.neto)}</b></td>
+                        <td></td>
+                    </tr>
+                `);
+                $lastGroupRow.after(footerRow);
+            }
+
+            // Manejo de colapsar/expandir grupos
+            $('.group-header-causar').off('click').on('click', function (e) {
+                const target = $(e.target);
+                if (target.hasClass('form-check-input') || target.closest('.form-check-label').length) {
+                    return;
+                }
+
+                const $this = $(this);
+                const $icon = $this.find('.toggle-icon');
+                let $next = $this.next();
+
+                while ($next.length && !$next.hasClass('group-header-causar')) {
+                    if (!$next.hasClass('group-footer-causar')) $next.toggle();
+                    $next = $next.next();
+                }
+
+                $icon.toggleClass('fa-minus-square fa-plus-square');
+            });
+
+            setTimeout(function() {
+                updateCausarNominaButton();
+            }, 100);
+        }
+    });
+
+    if (causar_nomina_table) {
+        causar_nomina_table.on('click', '.calcular-nomina', function() {
+            const id = this.id.split('_')[1];
+            const data = getDataById(id, causar_nomina_table);
+
+            $.ajax({
+                url: base_url + 'calcular-nomina',
+                method: 'POST',
+                data: JSON.stringify({
+                    mes: $('#meses_causar_nomina_filter').val(),
+                    id: [id]
+                }),
+                headers: headers,
+                dataType: 'json',
+            }).done((res) => {
+                if(res.success){
+                    causar_nomina_table.ajax.reload();
+                    agregarToast('exito', 'Causación exitosa', 'Causación generada con exito!', true );
+                } else {
+                    agregarToast('error', 'Causación errada', res.message);
+                }
+            }).fail((res) => {
+                agregarToast('error', 'Causación errada', res.message);
+            });
+        });
+
+        causar_nomina_table.on('click', '.detalle-nomina', function () {
+
+            const id = this.id.split('_')[1];
+            const id_empleado = this.id.split('_')[2];
+
+            $(`#detallenomina_${id}_${id_empleado}`).hide();
+            $(`#detallandonomina_${id}`).show();
+
+            id_periodo_pago = id;
+            id_empleado_causar = id_empleado;
+
+            periodo_pago_detalle_table.ajax.reload(function (res) {
+                $(`#detallenomina_${id}_${id_empleado}`).show();
+                $(`#detallandonomina_${id}`).hide();
+
+                if (!res.success) {
+                    agregarToast('error', 'Consulta errada', 'Error al consultar detalle');
+                    return;
+                }
+
+                if (!res.data.length) {
+                    agregarToast('info', 'Periodo sin detalles', 'El periodo no tiene detalles');
+                    return;
+                }
+
+                const periodo  = res.data[0].periodo_pago || {};
+                const emp      = res.empleado || periodo.empleado || {};
+                const t        = res.totales;
+                const nombre   = emp.nombre_completo || '—';
+                const dv       = emp.digito_verificacion ? `-${emp.digito_verificacion}` : '';
+
+                // Empleado
+                const $img = $('#pp_avatar_img');
+                $('#pp_avatar_initials').text(ppIniciales(nombre));
+                $img.hide().off('load error');
+
+                if (emp.logo_nit) {
+                    $img.on('load', function () { $(this).show(); })
+                        .on('error', function () { $(this).hide(); })
+                        .attr('src', bucketUrl + emp.logo_nit);
+                } else {
+                    $img.removeAttr('src');
+                }
+                $('#pp_nombre').text(nombre);
+                $('#pp_documento').text(`${emp.numero_documento || '—'}${dv}`);
+                $('#pp_email').text(emp.email || 'Sin correo');
+                $('#pp_telefono').text(emp.telefono_1 || 'Sin teléfono');
+
+                // Contrato
+                const c = emp.contrato_actual || {};
+                $('#pp_tipo_contrato').text(ppTermino[c.termino] || '—');
+                $('#pp_tipo_salario').text(ppTipoSalario[c.tipo_salario] ?? '—');
+                $('#pp_salario_base').text(c.salario ? ppMoney.format(c.salario) : '—');
+                $('#pp_inicio_contrato').text(ppFecha(c.fecha_inicio_contrato));
+
+                // Estado (ajusta el mapeo a los valores reales de tu campo "estado")
+                const estados = { 0: ['Pendiente', 'pend'], 1: ['Causado', 'ok'] };
+                const [txt, cls] = estados[periodo.estado] || ['—', ''];
+                $('#pp_estado').text(txt).removeClass('ok pend').addClass(cls);
+
+                // Totales
+                ppCountUp('#devengado_detalle_total', t.devengados);
+                ppCountUp('#deduccion_detalle_total', t.deducciones);
+                ppCountUp('#neto_detalle_total', t.neto);
+                $('#pp_footer_neto').text(ppMoney.format(t.neto));
+
+                const pctDed = t.devengados > 0 ? (t.deducciones / t.devengados) * 100 : 0;
+                $('#pp_pct_deduccion').text(`${pctDed.toFixed(1)}% del devengado`);
+                $('#pp_bar_ded').css('width', pctDed + '%');
+                $('#pp_bar_net').css('width', (100 - pctDed) + '%');
+
+                $('#periodoPagoDetalleModal').modal('show');
+                setTimeout(() => $('#periodoPagoDetalleTable').DataTable().columns.adjust(), 250);
+            });
+        });
+
+        causar_nomina_table.on('click', '.causar-nomina', function() {
+            const id = this.id.split('_')[1];
+
+            $(`#causarnomina_${id}`).hide();
+            $(`#causandonomina_${id}`).show();
+
+            $('#causarNominaBtn').hide();
+            $('#causarNominaLoading').show();
+
+            // Llamada AJAX para causar nómina
+            $.ajax({
+                url: base_url + 'causar-nomina',
+                method: 'POST',
+                data: JSON.stringify({
+                    ids_periodos_pago: [id],
+                }),
+                headers: headers,
+                dataType: 'json',
+            }).done((res) => {
+                if(res.success){
+                    agregarToast('exito', 'Causación exitosa', 'Nómina causada con éxito!', true);
+                    causar_nomina_table.ajax.reload();
+                } else {
+                    agregarToast('error', 'Causación errada', res.message);
+                }
+            }).fail((err) => {
+                var mensaje = err.responseJSON.message;
+                var errorsMsg = arreglarMensajeError(mensaje);
+                agregarToast('error', 'Causación errada', errorsMsg);
+            }).always(() => {
+                $('#causarNominaBtn').show();
+                $('#causarNominaLoading').hide();
+
+                $(`#causarnomina_${id}`).show();
+                $(`#causandonomina_${id}`).hide();
+            });
+        });
+
+        causar_nomina_table.on('click', '.descausar-nomina', function() {
+            const id = this.id.split('_')[1];
+
+            $(`#descausarnomina_${id}`).hide();
+            $(`#descausandonomina_${id}`).show();
+
+            // Llamada AJAX para causar nómina
+            $.ajax({
+                url: base_url + 'descausar-nomina',
+                method: 'POST',
+                data: JSON.stringify({
+                    ids_periodos_pago: [id],
+                }),
+                headers: headers,
+                dataType: 'json',
+            }).done((res) => {
+                if(res.success){
+                    agregarToast('exito', 'Causación exitosa', 'Nómina causada con éxito!', true);
+                    causar_nomina_table.ajax.reload();
+                } else {
+                    agregarToast('error', 'Causación errada', res.message);
+                }
+            }).fail((err) => {
+                var mensaje = err.responseJSON.message;
+                var errorsMsg = arreglarMensajeError(mensaje);
+                agregarToast('error', 'Causación errada', errorsMsg);
+            }).always(() => {
+                $(`#descausarnomina_${id}`).show();
+                $(`#descausandonomina_${id}`).hide();
+            });
+        });
+
+        $('#pp_btn_print').on('click', () => window.print()); 
+    }
+}
+
 const ppMoney = new Intl.NumberFormat('es-CO', {
     style: 'currency', currency: 'COP',
     minimumFractionDigits: 0, maximumFractionDigits: 2
@@ -1419,6 +1421,14 @@ $(document).on('click', '#parafiscales-tab', function () {
         return;
     }
     initParafiscales();
+});
+
+$(document).on('click', '#causar-nomina-tab', function () {
+    if (causar_nomina_table) {
+        causar_nomina_table.ajax.reload();
+        return;
+    }
+    initCausarNomina();
 });
 
 function actualizarProviciones(provicionada_tabla) {

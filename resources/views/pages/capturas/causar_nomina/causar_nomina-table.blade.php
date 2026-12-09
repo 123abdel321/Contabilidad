@@ -18,7 +18,7 @@
             </div>
         </div>
 
-        <div class="col-12 col-sm-6 col-md-5" style="margin-top: 15px;">
+        <div class="col-12 col-sm-6 col-md-6" style="margin-top: 15px;">
             @can('causar create')
 
                 <button type="button" class="btn btn-primary btn-sm btn-bg-gold" id="recalcularPeriodos" style="float: inline-end; margin-left: 10px;">
