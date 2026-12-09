@@ -648,6 +648,7 @@ Route::group(['middleware' => ['auth:sanctum']], function() {
             Route::get('causar-meses-combo', 'comboMeses');
             Route::get('detalle-periodo', 'detallePeriodo');
             Route::get('periodos-pagos-combo', 'comboPeriodoPago');
+            Route::get('causar-periodos-combo', 'comboPeriodosMes');
 
             Route::post('causar-nomina', 'causarNomina');
             Route::post('descausar-nomina', 'descausarNomina');

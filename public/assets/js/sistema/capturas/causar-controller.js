@@ -133,6 +133,7 @@ function initTablesCausar() {
             url: base_url + 'causar-periodos-pago',
             data: function ( d ) {
                 d.meses = $('#meses_causar_nomina_filter').val();
+                d.periodos = getPeriodosSeleccionados();
             }
         },
         columns: [
@@ -280,17 +281,8 @@ function initTablesCausar() {
                         $lastGroupRow.after(footerRow);
                     }
 
-                    // Recopilar TODOS los IDs del periodo para este grupo
-                    const groupPeriodIds = [];
-                    data.each(function (innerRow, j) {
-                        const innerGroupKey = `${innerRow.fecha_inicio_periodo_formatted} - ${innerRow.fecha_fin_periodo_formatted}`;
-                        if (innerGroupKey === groupKey && innerRow.sum_detalles && innerRow.sum_detalles.id_periodo_pago) {
-                            groupPeriodIds.push(innerRow.sum_detalles.id_periodo_pago);
-                        }
-                    });
-
-                    // Eliminar duplicados (por si acaso)
-                    const uniquePeriodIds = [...new Set(groupPeriodIds)];
+                    // IDs del periodo (vienen del backend en grupos)
+                    const uniquePeriodIds = (api.ajax.json()?.grupos?.[row.fecha_periodo] || []).map(p => p.id);
 
                     const groupRow = $(`
                         <tr class="group-header-causar" style="background-color: #d9e9ff !important; font-weight: bold; cursor: pointer;" data-group="${groupKey}">
@@ -316,7 +308,7 @@ function initTablesCausar() {
                             </td>
                         </tr>
                     `);
-                    
+
                     $row.before(groupRow);
 
                     lastGroup = groupKey;
@@ -350,7 +342,7 @@ function initTablesCausar() {
             $('.group-header-causar').off('click').on('click', function (e) {
                 const target = $(e.target);
                 if (target.hasClass('form-check-input') || target.closest('.form-check-label').length) {
-                    return; 
+                    return;
                 }
 
                 const $this = $(this);
@@ -1331,11 +1323,58 @@ $(document).on('click', '#recalcularPeriodos', function () {
 });
 
 $(document).on('change', '#meses_causar_nomina_filter', function () {
-    const meses = $('#meses_causar_nomina_filter').val();
-    if (meses) {
-        causar_nomina_table.ajax.reload();
-    }
+    if (!$(this).val()) return;
+    $('#periodos_causar_nomina_filter').val(null).trigger('change.select2');
+    causar_nomina_table.ajax.reload();
 });
+
+function getPeriodosSeleccionados() {
+    return $('#periodos_lista input:checked').map((i, el) => el.value).get();
+}
+
+function actualizarResumenPeriodos() {
+    const $marcados = $('#periodos_lista input:checked');
+    let texto = 'Todos los periodos';
+    if ($marcados.length === 1) texto = $marcados.data('texto');
+    if ($marcados.length > 1) texto = `${$marcados.length} periodos seleccionados`;
+    $('#periodos_resumen').text(texto);
+}
+
+function cargarPeriodos() {
+    $.ajax({
+        url: 'api/causar-periodos-combo',
+        headers: headers,
+        dataType: 'json',
+        data: { mes: $('#meses_causar_nomina_filter').val() }
+    }).done((res) => {
+        const marcados = getPeriodosSeleccionados();
+        const html = res.data.map(p => `
+            <label class="periodo-item">
+                <input type="checkbox" value="${p.id}" data-texto="${p.text}" ${marcados.includes(p.id) ? 'checked' : ''}>
+                <span>${p.text}</span>
+                <small>${p.pendientes ? p.pendientes + ' pendientes' : 'Al día'}</small>
+            </label>`).join('');
+
+        $('#periodos_lista').html(html || '<div class="px-2 py-1 text-muted">No hay periodos en este mes</div>');
+        actualizarResumenPeriodos();
+    });
+}
+
+$(document).on('change', '#meses_causar_nomina_filter', function () {
+    if (!$(this).val()) return;
+    $('#periodos_lista').empty();
+    actualizarResumenPeriodos();
+    causar_nomina_table.ajax.reload();
+    cargarPeriodos();
+});
+
+$(document).on('change', '#periodos_lista input', function () {
+    actualizarResumenPeriodos();
+    causar_nomina_table.ajax.reload();
+});
+
+// refresca los pendientes cada vez que se abre
+$(document).on('show.bs.dropdown', '#periodosDropdown', cargarPeriodos);
 
 $(document).on('change', '#meses_prestaciones_sociales_filter', function () {
     const meses = $('#meses_prestaciones_sociales_filter').val();
@@ -1732,7 +1771,9 @@ $(document).on('click', '#enviarNominaBtn', function () {
     // Solo se pueden enviar comprobantes de periodos causados (1) o pagados (2)
     const filas = causar_nomina_table.rows().data().toArray();
     const porId = {};
-    filas.forEach((r) => { porId[String(r.id)] = r; });
+    Object.values(causar_nomina_table.ajax.json()?.grupos || {})
+        .flat()
+        .forEach(p => porId[String(p.id)] = p);
 
     const enviables = seleccionados.filter((id) => {
         const r = porId[String(id)];
@@ -1807,7 +1848,7 @@ function getSelectedPeriodIds() {
     
     // Buscar todos los checkboxes de grupo seleccionados
     $('.check-causar-periodo:checked').each(function() {
-        const periodoIds = $(this).data('periodo-ids');
+        const periodoIds = $(this).attr('data-periodo-ids');
         if (periodoIds) {
             // Convertir el string de IDs separados por comas en array
             const idsArray = periodoIds.split(',').map(id => id.trim());

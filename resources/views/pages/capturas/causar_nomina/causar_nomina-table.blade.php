@@ -1,13 +1,24 @@
 <div class="row" style="padding: 4px;">
 
     <div class="row" style="padding: 4px;">
-        <div class="form-group col-12 col-sm-6 col-md-4">
+        <div class="form-group col-12 col-sm-6 col-md-3">
             <label for="meses_causar_nomina_filter">Meses</label>
             <select name="meses_causar_nomina_filter" id="meses_causar_nomina_filter" class="form-control form-control-sm" style="width: 100%; font-size: 13px;">
             </select>
         </div>
 
-        <div class="col-12 col-sm-6 col-md-8" style="margin-top: 15px;">
+        <div class="form-group col-12 col-sm-6 col-md-3">
+            <label>Periodos</label>
+            <div class="dropdown" id="periodosDropdown">
+                <button type="button" class="form-select form-select-sm periodos-toggle"
+                        data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                    <span id="periodos_resumen">Todos los periodos</span>
+                </button>
+                <div class="dropdown-menu periodos-menu" id="periodos_lista"></div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-md-5" style="margin-top: 15px;">
             @can('causar create')
 
                 <button type="button" class="btn btn-primary btn-sm btn-bg-gold" id="recalcularPeriodos" style="float: inline-end; margin-left: 10px;">

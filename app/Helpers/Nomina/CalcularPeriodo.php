@@ -19,9 +19,13 @@ class CalcularPeriodo
         $this->periodoPagoDetalleFactory = new PeriodoPagoDetalleFactory();
 	}
 
-    public function calcularNominas(string $fechaPeriodo = null, array $idsEmpleados = null, array $idsPeriodos = null)
+    public function calcularNominas(
+        string $fechaPeriodo = null,
+        array $idsEmpleados = null,
+        array $idsPeriodos = null
+    )
     {
-        $periodoPagos = [];
+        $fechaPeriodo = CarbonImmutable::parse($fechaPeriodo)->format('Y-m');
         
         try {
 
@@ -55,7 +59,7 @@ class CalcularPeriodo
                     
                     $periodo = $contrato->periodo;
                     $fechasPeriodos = $this->getPeriodoPago($contrato, $fechaPeriodo);
-                    
+
                     foreach ($fechasPeriodos as $fechasPeriodo) {
                         $inicioPeriodo = CarbonImmutable::parse($fechasPeriodo['fecha_inicio']);
 						$finPeriodo = CarbonImmutable::parse($fechasPeriodo['fecha_fin']);
@@ -212,9 +216,10 @@ class CalcularPeriodo
         $periodo = $contrato->periodo;
         
         if ($periodo->tipo_dia_pago == NomPeriodos::TIPO_DIA_PAGO_ORDINAL) {
+
             $periodoDiasOrdinales = str_replace(' ', '', $periodo->periodo_dias_ordinales);
             $periodoDiasOrdinales = explode(',', $periodo->periodo_dias_ordinales);
-            // dd($fecha, $periodoDiasOrdinales);
+
             $fechasPeriodos = $this->getPeriodosOrdinales($fecha, $periodoDiasOrdinales);
         }
 

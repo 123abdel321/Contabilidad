@@ -110,6 +110,37 @@ class CausarNominaController extends Controller
         return response()->json($paginated);
     }
 
+    public function comboPeriodosMes(Request $request)
+    {
+        $mes = CarbonImmutable::parse($request->get('mes') ?: now());
+
+        $periodos = NomPeriodoPagos::select(
+                'fecha_inicio_periodo',
+                'fecha_fin_periodo',
+                DB::raw('COUNT(*) AS total'),
+                DB::raw('SUM(estado = 0) AS pendientes')
+            )
+            ->whereBetween('fecha_fin_periodo', [
+                $mes->startOfMonth()->toDateString(),
+                $mes->endOfMonth()->toDateString(),
+            ])
+            ->groupBy('fecha_inicio_periodo', 'fecha_fin_periodo')
+            ->orderBy('fecha_inicio_periodo')
+            ->get()
+            ->map(function ($p) {
+                $inicio = Carbon::parse($p->fecha_inicio_periodo);
+                $fin = Carbon::parse($p->fecha_fin_periodo);
+
+                return [
+                    'id' => $inicio->toDateString() . '|' . $fin->toDateString(),
+                    'text' => $inicio->day . ' al ' . $fin->day . ' ' . $fin->locale('es')->isoFormat('MMM'),
+                    'pendientes' => (int) $p->pendientes,
+                ];
+            });
+
+        return response()->json(['data' => $periodos]);
+    }
+
     public function generate (Request $request)
     {
         try {
@@ -144,9 +175,26 @@ class CausarNominaController extends Controller
                 ->when($request->get('fecha_fin_periodo'), function ($q) use ($request) {
                         $q->where('fecha_fin_periodo', $request->get('fecha_fin_periodo'));
                 })
+                ->when($request->get('periodos'), function ($q) use ($request) {
+                    $q->where(function ($sub) use ($request) {
+                        foreach ((array) $request->get('periodos') as $periodo) {
+                            [$inicio, $fin] = explode('|', $periodo);
+                            $sub->orWhere(fn ($w) => $w
+                                ->where('fecha_inicio_periodo', $inicio)
+                                ->where('fecha_fin_periodo', $fin));
+                        }
+                    });
+                })
                 ->orderBy('fecha_periodo');
 
             $totalPeriodoPago = $periodoPago->count();
+
+            $grupos = (clone $periodoPago)
+                ->without(['empleado', 'sumDetalles'])
+                ->whereHas('detalles')
+                ->get()
+                ->groupBy('fecha_periodo')
+                ->map(fn ($g) => $g->map(fn ($p) => ['id' => $p->id, 'estado' => $p->estado])->values());
             
             $periodoPagoPaginate = $periodoPago->skip($start)
                 ->take($rowperpage);
@@ -157,6 +205,7 @@ class CausarNominaController extends Controller
                 'iTotalRecords' => $totalPeriodoPago,
                 'iTotalDisplayRecords' => $totalPeriodoPago,
                 'data' => $periodoPagoPaginate->get(),
+                'grupos' => $grupos,
                 'perPage' => $rowperpage,
                 'message'=> 'Periodo pago generados con exito!'
             ]);
@@ -236,10 +285,11 @@ class CausarNominaController extends Controller
         }
 
         try {
-            
-            $mes = CarbonImmutable::parse($request->get('mes'));
-            $idsPeriodoPago = $request->get('id');
-            $fechasPeriodos = (new CalcularPeriodo())->calcularNominas($mes->format('Y-m'), null, $idsPeriodoPago);
+
+            $fechasPeriodos = (new CalcularPeriodo())->calcularNominas(
+                fechaPeriodo: $request->get('mes'),
+                idsPeriodos: $request->get('id')
+            );
 
             return response()->json([
                 "success"=> true,
@@ -688,7 +738,7 @@ class CausarNominaController extends Controller
             
             if (!$cuenta) {
                 $tipoEmpleadoLabel = str_replace('_', ' de ', $relacionCuentaTipoEmpleado);
-                $errors['Tablas <b style="color: #000">→</b> Concepto de nomina'] = ['cuenta' => " <b style='color: #481897'>{$concepto->codigo}</b> - <b style='color: #481897'>{$concepto->nombre}</b> no tiene <b style='color: #481897'>{$tipoEmpleadoLabel}</b> asociada."];
+                $errors['Tablas <b style="color: #38ff00">→</b> Concepto de nomina'] = ['cuenta' => " <b style='color: #00ffff'>{$concepto->codigo}</b> - <b style='color: #00ffff'>{$concepto->nombre}</b> no tiene <b style='color: #00ffff'>{$tipoEmpleadoLabel}</b> asociada."];
                 continue;
             }
 
@@ -754,7 +804,7 @@ class CausarNominaController extends Controller
                 }
                 return [
                     'error' => [
-                        "Tablas <b style='color: #000'>→</b> Contratos <b style='color: #000'>→</b> {$nombreFondo}" => [
+                        "Tablas <b style='color: #38ff00'>→</b> Contratos <b style='color: #38ff00'>→</b> {$nombreFondo}" => [
                             'id_nit' => "No esta configurado en el contrato."
                         ]
                     ]
@@ -764,8 +814,8 @@ class CausarNominaController extends Controller
             if (!$administradora->nit) {
                 return [
                     'error' => [
-                        'Tablas <b style="color: #000">→</b> Administradoras' => [
-                            'id_nit' => "<b style='color: #481897'>{$administradora->codigo}</b> - <b style='color: #481897'>{$administradora->descripcion}</b> no tiene nit relacionado."
+                        'Tablas <b style="color: #38ff00">→</b> Administradoras' => [
+                            'id_nit' => "<b style='color: #00ffff'>{$administradora->codigo}</b> - <b style='color: #00ffff'>{$administradora->descripcion}</b> no tiene nit relacionado."
                         ]
                     ]
                 ];
