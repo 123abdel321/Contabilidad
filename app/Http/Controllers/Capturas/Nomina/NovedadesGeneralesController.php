@@ -102,7 +102,8 @@ class NovedadesGeneralesController extends Controller
             'id_empleado' => 'required|exists:sam.nits,id',
             'id_concepto' => 'required|exists:sam.nom_conceptos,id',
             "fecha_desde" => "required|date_format:Y-m-d",
-            "fecha_hasta" => "required|date_format:Y-m-d",
+            "fecha_hasta" => "nullable|date_format:Y-m-d",
+            'documento_referencia' => 'nullable|string|max:50',
         ];
 
         $validator = Validator::make($request->all(), $rules, $this->messages);
@@ -135,6 +136,17 @@ class NovedadesGeneralesController extends Controller
             
             $concepto = NomConceptos::where('id', $request->get('id_concepto'))->first();
 
+            $fechaInicio = $request->get("fecha_desde");
+            $fechaFin = $request->get("fecha_hasta");
+            $horaInicio = $request->get("hora_desde");
+            $horaFin = $request->get("hora_hasta");
+
+            if ($concepto->concepto_fijo == NomConceptos::CONCEPTO_PRESTAMO) {
+                $fechaFin = null;
+                $horaInicio = null;
+                $horaFin = null;
+            }
+
             $dataNovedades = [
                 'id_empleado' => $request->get("id_empleado"),
                 'id_periodo_pago' => null,
@@ -144,11 +156,12 @@ class NovedadesGeneralesController extends Controller
                 'valor' => $request->get("valor"),
                 'porcentaje' => $request->get("porcentaje"),
                 'base' => 0,
-                'observacion' => '',
-                'fecha_inicio' => $request->get("fecha_desde"),
-                'fecha_fin' => $request->get("fecha_hasta"),
-                'hora_inicio' => $request->get("hora_desde"),
-                'hora_fin' => $request->get("hora_hasta"),
+                'documento_referencia' => $request->get("documento_referencia"),
+                'observacion' => $request->get("observacion"),
+                'fecha_inicio' => $fechaInicio,
+                'fecha_fin' => $fechaFin,
+                'hora_inicio' => $horaInicio,
+                'hora_fin' => $horaFin,
                 'created_by' => $request->user()->id,
                 'updated_by' => $request->user()->id,
             ];
@@ -206,7 +219,8 @@ class NovedadesGeneralesController extends Controller
             'id_empleado' => 'required|exists:sam.nits,id',
             'id_concepto' => 'required|exists:sam.nom_conceptos,id',
             "fecha_desde" => "required|date_format:Y-m-d",
-            "fecha_hasta" => "required|date_format:Y-m-d",
+            "fecha_hasta" => "nullable|date_format:Y-m-d",
+            'documento_referencia' => 'nullable|string|max:50',
         ];
 
         $validator = Validator::make($request->all(), $rules, $this->messages);
@@ -287,7 +301,8 @@ class NovedadesGeneralesController extends Controller
                     'valor' => $request->get("valor"),
                     'porcentaje' => $request->get("porcentaje"),
                     'base' => 0,
-                    'observacion' => '',
+                    'documento_referencia' => $request->get("documento_referencia"),
+                    'observacion' => $request->get("observacion"),
                     'fecha_inicio' => $request->get("fecha_desde"),
                     'fecha_fin' => $request->get("fecha_hasta"),
                     'hora_inicio' => $request->get("hora_desde"),

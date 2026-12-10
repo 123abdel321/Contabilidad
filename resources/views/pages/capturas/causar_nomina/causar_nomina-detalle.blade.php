@@ -102,23 +102,9 @@
                             <th>Base %</th>
                             <th>Fecha inicio</th>
                             <th>Fecha fin</th>
-                            <th>Hora inicio</th>
-                            <th>Hora fin</th>
                         </tr>
                     </thead>
                 </table>
-            </div>
-
-            {{-- FOOTER --}}
-            <div class="modal-footer pp-footer">
-                <div class="pp-footer-net">
-                    <span>Total neto a pagar</span>
-                    <strong id="pp_footer_neto">$ 0</strong>
-                </div>
-                <div class="pp-footer-actions">
-                    <!-- <button type="button" class="btn btn-light" id="pp_btn_print"><i class="fas fa-print me-1"></i> Imprimir</button> -->
-                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Cerrar</button>
-                </div>
             </div>
 
         </div>

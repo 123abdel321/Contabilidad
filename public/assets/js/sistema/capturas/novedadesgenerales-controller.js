@@ -33,13 +33,13 @@ function diffHoras(hhmmDesde, hhmmHasta) {
     const [h1, m1] = hhmmDesde.split(':').map(Number);
     const [h2, m2] = hhmmHasta.split(':').map(Number);
     let diff = (h2 * 60 + m2) - (h1 * 60 + m1);
-    if (diff < 0) diff += 1440; // cruza medianoche
+    if (diff < 0) diff += 1440;
     return diff / 60;
 }
 
 function sincronizarUnidadesConHoras() {
     const conceptoSel = $('#id_concepto_novedades_generales').select2('data')[0];
-    if (!conceptoSel || conceptoSel.unidad != 0) return; // solo conceptos de tipo horas
+    if (!conceptoSel || conceptoSel.unidad != 0) return;
 
     const hd = $('#hora_desde_novedades_generales').val();
     const hh = $('#hora_hasta_novedades_generales').val();
@@ -53,16 +53,42 @@ function sincronizarUnidadesConHoras() {
 
 function sincronizarHorasConUnidades() {
     const conceptoSel = $('#id_concepto_novedades_generales').select2('data')[0];
-    if (!conceptoSel || conceptoSel.unidad != 0) return; // solo tipo horas
+    if (!conceptoSel || conceptoSel.unidad != 0) return;
 
     const hd = $('#hora_desde_novedades_generales').val();
     const unidades = parseFloat($('#unidades_novedades_generales').val());
     if (!hd || isNaN(unidades) || unidades <= 0) return;
 
-    // Recalcula hora hasta = hora desde + unidades (en minutos)
     const minutos = Math.round(unidades * 60);
     $('#hora_hasta_novedades_generales').val(sumarMinutos(hd, minutos));
-    // NOTA: sin .trigger('change') para evitar loop con sincronizarUnidadesConHoras
+}
+
+// ============================================================
+// CONSTANTES NUEVAS
+// ============================================================
+const NV_HORAS     = ['heds','hens','hrns','heddfs','hrddfs','hendfs','hrndfs'];
+const NV_FECHAS    = ['vacaciones_comunes','vacaciones_compensadas','incapacidades',
+                      'licencia_mp','licencia_r','licencia_nr','huelgas_legales'];
+const NV_NOCHE     = ['hens','hrns','hendfs','hrndfs'];
+const NV_DOMINICAL = ['heddfs','hrddfs','hendfs','hrndfs'];
+
+const NV_RANGOS = {
+    hrns:   [['19:00','22:00'], ['22:00','06:00'], ['19:00','23:00']],
+    hens:   [['19:00','20:00'], ['19:00','21:00']],
+    heds:   [['17:00','18:00'], ['17:00','19:00']],
+    hrddfs: [['08:00','16:00'], ['06:00','14:00']],
+    heddfs: [['16:00','17:00'], ['16:00','18:00']],
+    hendfs: [['19:00','20:00'], ['19:00','21:00']],
+    hrndfs: [['19:00','22:00'], ['22:00','06:00']],
+};
+
+let nvTipo = null, nvConcepto = null, nvPeticion = 0;
+
+const nvEditando = () => !!$('#id_novedades_generales_up').val();
+const nvISO = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+function nvLeer(clave) {
+    try { return JSON.parse(localStorage.getItem(clave)); } catch (e) { return null; }
 }
 
 // ============================================================
@@ -190,9 +216,15 @@ function cargarTablasNovedades() {
             $("#fecha_hasta_novedades_generales").val(data.fecha_fin);
             $("#hora_desde_novedades_generales").val(data.hora_inicio);
             $("#hora_hasta_novedades_generales").val(data.hora_fin);
+            $("#observacion_novedades_generales").val(data.observacion || '');
 
             mostrarDatosNovedadesGenerales(data.concepto);
             actualizarResumenNovedad();
+
+            // Preseleccionar la tarjeta del préstamo guardado (ajusta el nombre del campo si aplica)
+            if (data.concepto && data.concepto.concepto_fijo == 3 && data.documento_referencia) {
+                $(`#nvExtractos input[value="${data.documento_referencia}"]`).prop('checked', true);
+            }
 
             $("#novedadesGeneralesFormModal").modal('show');
         });
@@ -237,7 +269,7 @@ function cargarTablasNovedades() {
 }
 
 // ============================================================
-// SELECT2
+// SELECT2 (sin el combo de extracto, ahora son tarjetas)
 // ============================================================
 function cargarSelect2Novedades() {
     const commonLang = {
@@ -315,15 +347,18 @@ function clearFormNovedadesGenerales() {
     $("#updateNovedadesGenerales").hide();
     $("#saveNovedadesGeneralesLoading").hide();
     $("#horasResumen").hide();
+    $("#nvRangos, #nvExtractos").empty();
+    $("#nvAviso").hide();
 
     const hoy = fechaHoyISO();
+    $("#fecha_desde_novedades_generales").val(hoy);
+    $("#fecha_hasta_novedades_generales").val(hoy);
 
-    // Ocultar todos los divs condicionales
     $('#div-unidades_novedades_generales, #div-valor_novedades_generales, #div-porcentaje_novedades_generales,'
       + '#div-fecha_desde_novedades_generales, #div-fecha_hasta_novedades_generales,'
-      + '#div-hora_desde_novedades_generales, #div-hora_hasta_novedades_generales').hide();
+      + '#div-hora_desde_novedades_generales, #div-hora_hasta_novedades_generales,'
+      + '#div-id_extracto_novedades_generales').hide();
 
-    // Reset valores
     $("#id_empleado_novedades_generales").val(null).trigger('change');
     $("#id_concepto_novedades_generales").val(null).trigger('change');
     $("#unidades_novedades_generales").val(0);
@@ -334,86 +369,195 @@ function clearFormNovedadesGenerales() {
     $("#hora_desde_novedades_generales").val('');
     $("#hora_hasta_novedades_generales").val('');
     $("#id_novedades_generales_up").val('');
+    $("#observacion_novedades_generales").val('');
 
-    // Quitar required
     ['#fecha_desde_novedades_generales', '#fecha_hasta_novedades_generales',
      '#hora_desde_novedades_generales', '#hora_hasta_novedades_generales',
      '#unidades_novedades_generales', '#valor_novedades_generales'].forEach(sel => {
         $(sel).prop('required', false);
     });
 
-    // Quitar validación previa
     $('#NovedadesGeneralesForm').removeClass('was-validated');
+
+    nvTipo = null;
+    nvConcepto = null;
+    nvPeticion++;
 
     actualizarResumenNovedad();
 }
 
-function mostrarDatosNovedadesGenerales(novedadGeneral) {
-    const fechaHora = ['heds','hens','hrns','heddfs','hrddfs','hendfs','hrndfs'];
-    const fecha = ['vacaciones_comunes','vacaciones_compensadas','incapacidades',
-                   'licencia_mp','licencia_r','licencia_nr','huelgas_legales'];
+function mostrarDatosNovedadesGenerales(c) {
+    if (!c || c.tipo_concepto === undefined) return;
 
-    const unidadesDiv = $("#div-unidades_novedades_generales");
-    const valorDiv = $("#div-valor_novedades_generales");
-    const porcentajeDiv = $("#div-porcentaje_novedades_generales");
-    const fechaDesdeDiv = $("#div-fecha_desde_novedades_generales");
-    const fechaHastaDiv = $("#div-fecha_hasta_novedades_generales");
-    const horaDesdeDiv = $("#div-hora_desde_novedades_generales");
-    const horaHastaDiv = $("#div-hora_hasta_novedades_generales");
-    const unidadesLabel = $("#text-unidades_novedades_generales");
+    const sel = $('#id_concepto_novedades_generales').select2('data')[0];
+    if (sel) Object.assign(sel, c);
 
-    // Reset first
-    unidadesDiv.hide(); valorDiv.hide(); porcentajeDiv.hide();
-    fechaDesdeDiv.hide(); fechaHastaDiv.hide();
-    horaDesdeDiv.hide(); horaHastaDiv.hide();
+    nvTipo = c.tipo_concepto;
+    nvConcepto = c.id;
 
-    if (novedadGeneral.unidad == 0) {
-        unidadesDiv.show();
-        unidadesLabel.html("Horas <span style='color: red'>*</span>");
-        $("#unidades_novedades_generales").prop("required", true);
-    }
-    if (novedadGeneral.unidad == 1) {
-        unidadesDiv.show();
-        unidadesLabel.html("Días <span style='color: red'>*</span>");
-        $("#unidades_novedades_generales").prop("required", true);
-    }
-    if (novedadGeneral.unidad == 2) {
-        valorDiv.show();
-        $("#valor_novedades_generales").prop("required", true);
-    }
-    if (novedadGeneral.porcentaje) {
-        porcentajeDiv.show();
-        $("#porcentaje_novedades_generales").val(parseFloat(novedadGeneral.porcentaje));
-    }
-    if (fechaHora.includes(novedadGeneral.tipo_concepto)) {
-        fechaDesdeDiv.show(); fechaHastaDiv.show();
-        horaDesdeDiv.show(); horaHastaDiv.show();
-        ['#fecha_desde_novedades_generales', '#fecha_hasta_novedades_generales',
-         '#hora_desde_novedades_generales', '#hora_hasta_novedades_generales']
-            .forEach(sel => $(sel).prop('required', true));
-    } else if (fecha.includes(novedadGeneral.tipo_concepto)) {
-        fechaDesdeDiv.show(); fechaHastaDiv.show();
-        horaDesdeDiv.hide(); horaHastaDiv.hide();
-        ['#fecha_desde_novedades_generales', '#fecha_hasta_novedades_generales']
-            .forEach(sel => $(sel).prop('required', true));
+    const esHora   = NV_HORAS.includes(nvTipo);
+    const conFecha = esHora || NV_FECHAS.includes(nvTipo);
+    const prestamo = c.concepto_fijo == 3;
+    const campo = (nombre, visible, requerido = visible) => {
+        $(`#div-${nombre}_novedades_generales`).toggle(visible);
+        $(`#${nombre}_novedades_generales`).prop('required', requerido);
+    };
+
+    campo('fecha_desde', conFecha);
+    campo('fecha_hasta', conFecha);
+    campo('hora_desde', esHora);
+    campo('hora_hasta', esHora);
+    campo('unidades', c.unidad == 0 || c.unidad == 1);
+    campo('valor', c.unidad == 2);
+    campo('porcentaje', !!c.porcentaje && !prestamo, false);
+
+    $('#text-unidades_novedades_generales').html(
+        (c.unidad == 1 ? 'Días' : 'Horas') + ' <span class="text-danger">*</span>'
+    );
+    if (c.porcentaje && !nvEditando()) {
+        $('#porcentaje_novedades_generales').val(parseFloat(c.porcentaje));
     }
 
+    $('#div-id_extracto_novedades_generales').toggle(prestamo);
+    if (prestamo) {
+        campo('fecha_desde', prestamo);
+        nvCargarExtractos();
+    } else {
+        $('#nvExtractos').empty();
+    }
+
+    nvPintarRangos();
+    if (esHora && !nvEditando()) {
+        const guardado = nvLeer(`nv_rango_${nvConcepto}`);
+        const [d, h] = guardado || NV_RANGOS[nvTipo][0];
+        nvAplicarRango(d, h);
+    }
+    nvAvisar();
     actualizarResumenNovedad();
+}
+
+// ============================================================
+// SUGERENCIA FECHA/HORA
+// ============================================================
+function nvPintarRangos() {
+    const $c = $('#nvRangos').empty();
+    if (!NV_HORAS.includes(nvTipo)) return;
+
+    const ultimo = nvLeer(`nv_rango_${nvConcepto}`);
+    const lista = ultimo
+        ? [ultimo, ...NV_RANGOS[nvTipo].filter(r => r.join() !== ultimo.join())]
+        : NV_RANGOS[nvTipo];
+
+    lista.forEach(([d, h]) => $('<button type="button" class="btn btn-outline-primary btn-nv-rango"></button>')
+        .text(`${d} a ${h} (${diffHoras(d, h)} h)`)
+        .data({ d, h })
+        .appendTo($c));
+}
+
+function nvAplicarRango(desde, hasta) {
+    const dominical = NV_DOMINICAL.includes(nvTipo);
+    const fecha = new Date();
+    if (dominical) fecha.setDate(fecha.getDate() - fecha.getDay());
+
+    const fin = new Date(`${nvISO(fecha)}T${hasta}`);
+    if (hasta <= desde) fin.setDate(fin.getDate() + 1);
+    if (fin > new Date()) fecha.setDate(fecha.getDate() - (dominical ? 7 : 1));
+
+    $('#fecha_desde_novedades_generales').val(nvISO(fecha));
+    $('#hora_desde_novedades_generales').val(desde);
+    $('#hora_hasta_novedades_generales').val(hasta).trigger('change');
+}
+
+function nvAjustarFechaFin() {
+    if (!NV_HORAS.includes(nvTipo)) return;
+    const fd = $('#fecha_desde_novedades_generales').val();
+    const hd = $('#hora_desde_novedades_generales').val();
+    const hh = $('#hora_hasta_novedades_generales').val();
+    if (!fd || !hd || !hh) return;
+
+    const d = new Date(`${fd}T00:00`);
+    if (hh < hd) d.setDate(d.getDate() + 1);
+    $('#fecha_hasta_novedades_generales').val(nvISO(d));
+}
+
+function nvAvisar() {
+    const hd = $('#hora_desde_novedades_generales').val();
+    const hh = $('#hora_hasta_novedades_generales').val();
+    let fuera = 0;
+
+    if (NV_HORAS.includes(nvTipo) && hd && hh) {
+        const [h, m] = hd.split(':').map(Number);
+        const inicio = h * 60 + m, total = Math.round(diffHoras(hd, hh) * 60);
+        for (let i = inicio; i < inicio + total; i++) {
+            const hora = Math.floor((i % 1440) / 60);
+            if ((hora >= 19 || hora < 6) !== NV_NOCHE.includes(nvTipo)) fuera++;
+        }
+    }
+    const franja = NV_NOCHE.includes(nvTipo) ? 'nocturna (19:00 a 06:00)' : 'diurna (06:00 a 19:00)';
+    $('#nvAviso')
+        .toggle(fuera > 0)
+        .text(`Hay ${(fuera / 60).toFixed(2)} h por fuera de la franja ${franja}.`);
+}
+
+// ============================================================
+// EXTRACTOS (tarjetas de préstamo)
+// ============================================================
+function nvMensaje(texto) {
+    $('#nvExtractos')
+        .empty()
+        .append($('<div class="text-muted small py-2"></div>').text(texto))
+        .append('<input type="text" class="d-none" required>');
+}
+
+function nvCargarExtractos() {
+    const idNit = $('#id_empleado_novedades_generales').val();
+    const turno = ++nvPeticion;
+    if (!idNit) return nvMensaje('Selecciona el empleado para ver sus préstamos.');
+    nvMensaje('Buscando préstamos...');
+
+    $.ajax({
+        url: 'api/extracto',
+        method: 'GET',
+        headers: headers,
+        dataType: 'json',
+        data: { id_tipo_cuenta: [3, 7], id_nit: idNit, _type: 'query' }
+    }).done(res => {
+        if (turno !== nvPeticion) return;
+        const items = res.data || [];
+        if (!items.length) return nvMensaje('Este empleado no tiene préstamos con saldo.');
+
+        const $lista = $('#nvExtractos').empty();
+        items.forEach(it => {
+            const valorId = it.id_cuenta+'%'+it.documento_referencia;   // ← documento, no id_cuenta
+            const $item = $(`<label class="nv-doc">
+                <input type="radio" name="documento_referencia" required>
+                <span class="nv-doc-box">
+                    <span><strong class="nv-titulo"></strong><span class="d-block small text-muted nv-sub"></span></span>
+                    <span class="nv-saldo"></span>
+                </span></label>`);
+            $item.find('input').val(valorId).prop('checked', items.length === 1);
+            $item.find('.nv-titulo').text(`Documento ${it.documento_referencia}`);
+            $item.find('.nv-sub').text(`${it.cuenta} ${it.nombre_cuenta} · ${String(it.fecha_manual || '').slice(0, 10)}`);
+            $item.find('.nv-saldo').text(Number(it.saldo || 0).toLocaleString('es-CO', {
+                style: 'currency', currency: 'COP'
+            }));
+            $lista.append($item);
+        });
+    }).fail(() => {
+        if (turno === nvPeticion) nvMensaje('No se pudieron consultar los préstamos. Vuelve a elegir el concepto.');
+    });
 }
 
 // ============================================================
 // RESUMEN EN VIVO
 // ============================================================
 function actualizarResumenNovedad() {
-    // Empleado
     const empleadoData = $('#id_empleado_novedades_generales').select2('data')[0];
     $('#summaryEmpleado').text(empleadoData ? empleadoData.text : '—');
 
-    // Concepto
     const conceptoData = $('#id_concepto_novedades_generales').select2('data')[0];
     $('#summaryConcepto').text(conceptoData ? conceptoData.text : '—');
 
-    // Duración
     const fd = $('#fecha_desde_novedades_generales').val();
     const fh = $('#fecha_hasta_novedades_generales').val();
     const hd = $('#hora_desde_novedades_generales').val();
@@ -442,86 +586,79 @@ function actualizarResumenNovedad() {
 // ============================================================
 // EVENTOS
 // ============================================================
-// ============================================================
-// EVENTOS
-// ============================================================
 function bindEventosNovedades() {
-    // Crear
-    $(document).on('click', '#createNovedadGeneral', function () {
+    // 🔑 Limpia TODOS los handlers previos de este módulo (evita duplicados al re-montar)
+    $(document).off('.nvGeneral');
+
+    $(document).on('click.nvGeneral', '#createNovedadGeneral', function () {
         clearFormNovedadesGenerales();
         $("#novedadesGeneralesFormModal").modal('show');
     });
 
-    // Al cambiar concepto
-    $(document).on('change', '#id_concepto_novedades_generales', function () {
+    $(document).on('change.nvGeneral', '#id_concepto_novedades_generales', function () {
         const novedadGeneral = $('#id_concepto_novedades_generales').select2('data')[0];
         if (!novedadGeneral) return;
         mostrarDatosNovedadesGenerales(novedadGeneral);
     });
 
-    // Actualizar resumen al cambiar cualquier campo
-    $(document).on('change input', '#id_empleado_novedades_generales, #id_concepto_novedades_generales, '
-        + '#fecha_desde_novedades_generales, #fecha_hasta_novedades_generales, '
-        + '#hora_desde_novedades_generales, #hora_hasta_novedades_generales', function () {
-        sincronizarUnidadesConHoras();
-        actualizarResumenNovedad();
-    });
+    $(document).on('change.nvGeneral input.nvGeneral',
+        '#id_empleado_novedades_generales, #id_concepto_novedades_generales, ' +
+        '#fecha_desde_novedades_generales, #fecha_hasta_novedades_generales, ' +
+        '#hora_desde_novedades_generales, #hora_hasta_novedades_generales',
+        function () {
+            sincronizarUnidadesConHoras();
+            actualizarResumenNovedad();
+        });
 
-    // Editar Horas manualmente -> recalcular hora hasta
-    $(document).on('change', '#unidades_novedades_generales', function () {
+    $(document).on('change.nvGeneral', '#unidades_novedades_generales', function () {
         sincronizarHorasConUnidades();
         actualizarResumenNovedad();
     });
 
-    // Botón "Hoy"
-    $(document).on('click', '.btn-set-hoy', function () {
+    $(document).on('click.nvGeneral', '.btn-set-hoy', function () {
         const t = $(this).data('target');
         $('#' + t).val(fechaHoyISO()).trigger('change');
         actualizarResumenNovedad();
     });
-    // Botón "Ayer"
-    $(document).on('click', '.btn-set-ayer', function () {
+
+    $(document).on('click.nvGeneral', '.btn-set-ayer', function () {
         const t = $(this).data('target');
         const d = new Date(); d.setDate(d.getDate() - 1);
-        $('#' + t).val(`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`).trigger('change');
-        actualizarResumenNovedad();
-    });
-    // Botón "Lunes"
-    $(document).on('click', '.btn-set-lunes', function () {
-        const t = $(this).data('target');
-        const d = new Date();
-        const day = d.getDay(); // 0=dom, 1=lun...
-        const diff = (day === 0 ? 6 : day - 1);
-        d.setDate(d.getDate() - diff);
-        $('#' + t).val(`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`).trigger('change');
+        $('#' + t).val(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`).trigger('change');
         actualizarResumenNovedad();
     });
 
-    // Copiar fecha desde -> hasta
-    $(document).on('click', '.btn-copy-fecha', function () {
+    $(document).on('click.nvGeneral', '.btn-set-lunes', function () {
+        const t = $(this).data('target');
+        const d = new Date();
+        const day = d.getDay();
+        const diff = (day === 0 ? 6 : day - 1);
+        d.setDate(d.getDate() - diff);
+        $('#' + t).val(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`).trigger('change');
+        actualizarResumenNovedad();
+    });
+
+    $(document).on('click.nvGeneral', '.btn-copy-fecha', function () {
         const from = $('#' + $(this).data('from')).val();
         $('#' + $(this).data('to')).val(from).trigger('change');
         actualizarResumenNovedad();
     });
 
-    // Hora "Ahora"
-    $(document).on('click', '.btn-hora-now', function () {
+    $(document).on('click.nvGeneral', '.btn-hora-now', function () {
         const t = $(this).data('target');
         $('#' + t).val(horaAhoraHHMM()).trigger('change');
         sincronizarUnidadesConHoras();
         actualizarResumenNovedad();
     });
 
-    // Hora preset
-    $(document).on('click', '.btn-hora-set', function () {
+    $(document).on('click.nvGeneral', '.btn-hora-set', function () {
         const t = $(this).data('target');
         $('#' + t).val($(this).data('hora')).trigger('change');
         sincronizarUnidadesConHoras();
         actualizarResumenNovedad();
     });
 
-    // Sumar minutos a hora hasta
-    $(document).on('click', '.btn-add-hora', function () {
+    $(document).on('click.nvGeneral', '.btn-add-hora', function () {
         const t = $(this).data('target');
         const min = parseInt($(this).data('min'));
         const hd = $('#hora_desde_novedades_generales').val();
@@ -531,16 +668,14 @@ function bindEventosNovedades() {
         actualizarResumenNovedad();
     });
 
-    // Copiar hora desde -> hasta
-    $(document).on('click', '.btn-copy-hora', function () {
+    $(document).on('click.nvGeneral', '.btn-copy-hora', function () {
         const from = $('#' + $(this).data('from')).val();
         $('#' + $(this).data('to')).val(from).trigger('change');
         sincronizarUnidadesConHoras();
         actualizarResumenNovedad();
     });
 
-    // Atajo Ctrl+S para guardar/actualizar
-    $(document).on('keydown', function (e) {
+    $(document).on('keydown.nvGeneral', function (e) {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
             if ($('#novedadesGeneralesFormModal').is(':visible')) {
                 e.preventDefault();
@@ -553,8 +688,7 @@ function bindEventosNovedades() {
         }
     });
 
-    // Guardar
-    $(document).on('click', '#saveNovedadesGenerales', function () {
+    $(document).on('click.nvGeneral', '#saveNovedadesGenerales', function () {
         const form = document.querySelector('#NovedadesGeneralesForm');
 
         if (!form.checkValidity()) {
@@ -593,8 +727,7 @@ function bindEventosNovedades() {
         });
     });
 
-    // Actualizar
-    $(document).on('click', '#updateNovedadesGenerales', function () {
+    $(document).on('click.nvGeneral', '#updateNovedadesGenerales', function () {
         const form = document.querySelector('#NovedadesGeneralesForm');
 
         if (!form.checkValidity()) {
@@ -633,8 +766,37 @@ function bindEventosNovedades() {
         });
     });
 
-    // Filtros
-    $(document).on('change', '#id_empleado_novedades_generales_filter', () => novedades_generales_table.ajax.reload());
-    $(document).on('change', '#id_periodo_pago_novedades_generales_filter', () => novedades_generales_table.ajax.reload());
-    $(document).on('change', '#id_concepto_novedades_generales_filter', () => novedades_generales_table.ajax.reload());
+    $(document).on('change.nvGeneral', '#id_empleado_novedades_generales_filter', () => novedades_generales_table.ajax.reload());
+    $(document).on('change.nvGeneral', '#id_periodo_pago_novedades_generales_filter', () => novedades_generales_table.ajax.reload());
+    $(document).on('change.nvGeneral', '#id_concepto_novedades_generales_filter', () => novedades_generales_table.ajax.reload());
+
+    // Eventos de rangos / extractos / guardado de rango
+    $(document).on('click.nvGeneral', '.btn-nv-rango', function () {
+        nvAplicarRango($(this).data('d'), $(this).data('h'));
+    });
+
+    $(document).on('change.nvGeneral',
+        '#fecha_desde_novedades_generales, #hora_desde_novedades_generales, #hora_hasta_novedades_generales, #unidades_novedades_generales',
+        function () {
+            setTimeout(() => { nvAjustarFechaFin(); nvAvisar(); actualizarResumenNovedad(); });
+        });
+
+    $(document).on('change.nvGeneral', '#id_empleado_novedades_generales', function () {
+        if ($('#div-id_extracto_novedades_generales').is(':visible')) nvCargarExtractos();
+    });
+
+    $(document).on('change.nvGeneral', '#id_concepto_novedades_generales', function () {
+        if ($(this).val()) return;
+        nvTipo = null;
+        nvPeticion++;
+        $('#nvRangos, #nvExtractos').empty();
+        $('#nvAviso, #div-id_extracto_novedades_generales').hide();
+    });
+
+    $(document).on('click.nvGeneral', '#saveNovedadesGenerales, #updateNovedadesGenerales', function () {
+        const d = $('#hora_desde_novedades_generales').val();
+        const h = $('#hora_hasta_novedades_generales').val();
+        if (!NV_HORAS.includes(nvTipo) || !d || !h) return;
+        try { localStorage.setItem(`nv_rango_${nvConcepto}`, JSON.stringify([d, h])); } catch (e) {}
+    });
 }

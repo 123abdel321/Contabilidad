@@ -102,80 +102,92 @@ class ConceptosNominaController extends Controller
     
     public function generate(Request $request)
     {
-        $draw = (int) $request->input('draw', 1);
-        $start = max(0, (int) $request->input('start', 0));
-        $rowperpage = (int) $request->input('length', 25);
+        $draw       = (int) $request->input('draw', 1);
+        $start      = max(0, (int) $request->input('start', 0));
+        $rowperpage = min(max((int) $request->input('length', 25), 1), 100);
 
-        // Evitar solicitudes excesivas
-        $rowperpage = min(max($rowperpage, 1), 100);
-
+        // ---- Normalizar búsqueda (string o array) ----
         $searchValue = $request->input('search', '');
-
-        // Compatibilidad con búsqueda enviada como string o array
         if (is_array($searchValue)) {
             $searchValue = $searchValue['value'] ?? '';
         }
+        $searchValue = trim((string) $searchValue);
 
+        // ---- Ordenamiento seguro ----
         $orderColumn = (int) $request->input('order_column', 0);
-        $orderDir = strtolower($request->input('order_dir', 'asc'));
+        $orderDir    = strtolower($request->input('order_dir', 'asc'));
 
-        // Columnas permitidas para ordenar
         $columnasOrdenables = [
-            0 => 'tipo_concepto',
-            1 => 'codigo',
-            2 => 'nombre',
-            8 => 'id_concepto_porcentaje',
+            0  => 'codigo',
+            1  => 'tipo_concepto',
+            2  => 'nombre',
+            7  => 'porcentaje',
+            8  => 'id_concepto_porcentaje',
             10 => 'valor_mensual',
         ];
+        $columna   = $columnasOrdenables[$orderColumn] ?? 'id';
+        $direccion = in_array($orderDir, ['asc', 'desc'], true) ? $orderDir : 'asc';
 
-        $columna = $columnasOrdenables[$orderColumn] ?? 'id';
-        $direccion = in_array($orderDir, ['asc', 'desc'], true)
-            ? $orderDir
-            : 'asc';
-
-        $query = NomConceptos::with([
-            'cuenta_administrativos',
-            'cuenta_operativos',
-            'cuenta_ventas',
-            'cuenta_otros'
-        ])
-        ->select(
-            'nom_conceptos.*',
-            DB::raw("DATE_FORMAT(nom_conceptos.created_at, '%Y-%m-%d %T') AS fecha_creacion"),
-            DB::raw("DATE_FORMAT(nom_conceptos.updated_at, '%Y-%m-%d %T') AS fecha_edicion")
-        );
+        // ---- Query base SIN with() para conteos ----
+        $base = NomConceptos::query();
 
         // Total sin filtros
-        $totalNomConceptos = (clone $query)->count();
+        $totalNomConceptos = (clone $base)->count();
 
-        // Búsqueda
-        if (!empty($searchValue)) {
-            $query->where(function ($q) use ($searchValue) {
-                $q->where('nombre', 'like', '%' . $searchValue . '%')
-                ->orWhere('codigo', 'like', '%' . $searchValue . '%');
+        // Filtro (solo si hay término)
+        if ($searchValue !== '') {
+            $like = '%' . $searchValue . '%';
+            $base->where(function ($q) use ($like) {
+                $q->where('nombre', 'like', $like)
+                ->orWhere('codigo', 'like', $like);
             });
         }
 
-        // Total después de aplicar filtros
-        $totalFiltrados = (clone $query)->count();
+        // Total filtrado
+        $totalFiltrados = (clone $base)->count();
 
-        // Ordenamiento y paginación
+        // ---- Data con relaciones y select formateado ----
+        $query = $base
+            ->with([
+                'cuenta_administrativos',
+                'cuenta_operativos',
+                'cuenta_ventas',
+                'cuenta_otros',
+            ])
+            ->select(
+                'nom_conceptos.*',
+                DB::raw("DATE_FORMAT(nom_conceptos.created_at, '%Y-%m-%d %T') AS fecha_creacion"),
+                DB::raw("DATE_FORMAT(nom_conceptos.updated_at, '%Y-%m-%d %T') AS fecha_edicion")
+            );
+
+        // ---- Ordenamiento ----
+        if ($columna === 'codigo') {
+            $query->orderByRaw("CAST(codigo AS UNSIGNED) {$direccion}")
+                ->orderBy('codigo', $direccion);
+        } else {
+            $query->orderBy($columna, $direccion);
+        }
+
+        // Desempate estable para cualquier otra columna (evita páginas repetidas)
+        if ($columna !== 'codigo') {
+            $query->orderBy('id', 'asc');
+        }
+
         $nomConceptos = $query
-            ->orderBy($columna, $direccion)
             ->skip($start)
             ->take($rowperpage)
             ->get();
 
         return response()->json([
-            'success' => true,
-            'draw' => $draw,
-            'recordsTotal' => $totalNomConceptos,
-            'recordsFiltered' => $totalFiltrados,
-            'iTotalRecords' => $totalNomConceptos,
+            'success'              => true,
+            'draw'                 => $draw,
+            'recordsTotal'         => $totalNomConceptos,
+            'recordsFiltered'      => $totalFiltrados,
+            'iTotalRecords'        => $totalNomConceptos,
             'iTotalDisplayRecords' => $totalFiltrados,
-            'data' => $nomConceptos,
-            'perPage' => $rowperpage,
-            'message' => 'Conceptos cargados con éxito!'
+            'data'                 => $nomConceptos,
+            'perPage'              => $rowperpage,
+            'message'              => 'Conceptos cargados con éxito!',
         ]);
     }
 
@@ -325,6 +337,8 @@ class ConceptosNominaController extends Controller
             $nomConceptos->id_cuenta_otros = $request->get("id_cuenta_otros");
             $nomConceptos->porcentaje = $request->get("porcentaje");
             $nomConceptos->unidad = $request->get("unidad");
+            $nomConceptos->concepto_fijo = $request->get("concepto_fijo");
+            $nomConceptos->valor_mensual = $request->get("valor_mensual");
             $nomConceptos->id_concepto_porcentaje = $request->get("id_concepto_porcentaje");
             $nomConceptos->base_retencion = $request->get("base_retencion");
             $nomConceptos->base_sena = $request->get("base_sena");

@@ -26,7 +26,8 @@ class NomPeriodoPagoDetalles extends Model
 		'fecha_inicio',
 		'fecha_fin',
 		'hora_inicio',
-		'hora_fin'
+		'hora_fin',
+		'documento_referencia',
 	];
 
 	const TIPO_UNIDAD_HORAS = 0;

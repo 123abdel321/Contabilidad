@@ -15,7 +15,7 @@
                         <h6 class="section-title bg-light p-2 mb-3">1. Información General</h6>
 
                         <div class="form-group col-12 col-sm-6 col-md-6">
-                            <label for="tipo_concepto_nomina">Tipo concepto <span style="color: red">*</span></label>
+                            <label for="tipo_concepto_nomina">Tipo nom. elect. <span style="color: red">*</span></label>
                             <i
                                 class="fas fa-info icon-info" 
                                 style="float: inline-end;"
@@ -151,7 +151,7 @@
                         </div>
 
                         <div class="form-group col-12 col-sm-6 col-md-6">
-                            <label for="concepto_fijo_concepto_nomina">Concepto fijo</label>
+                            <label for="concepto_fijo_concepto_nomina">Tipo de conconcepto</label>
                             <i
                                 class="fas fa-info icon-info"
                                 style="float: inline-end;"
@@ -163,6 +163,8 @@
                                 <option value="">Seleccionar</option>
                                 <option value="0">Manual</option>
                                 <option value="1">Fijo</option>
+                                <option value="2">Ahorro</option>
+                                <option value="3">Prestamo</option>
                             </select>
                         </div>
 

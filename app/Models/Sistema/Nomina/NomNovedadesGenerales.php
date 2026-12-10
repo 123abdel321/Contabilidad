@@ -26,6 +26,7 @@ class NomNovedadesGenerales extends Model
         'valor',
         'porcentaje',
         'base',
+        'documento_referencia',
         'observacion',
         'fecha_inicio',
         'fecha_fin',

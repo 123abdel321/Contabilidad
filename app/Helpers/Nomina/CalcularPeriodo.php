@@ -56,7 +56,6 @@ class CalcularPeriodo
             $query->chunk(233, function($contratos) use (&$periodoPagos, $fechaPeriodo) {
                 
                 foreach ($contratos as $contrato) {
-                    
                     $periodo = $contrato->periodo;
                     $fechasPeriodos = $this->getPeriodoPago($contrato, $fechaPeriodo);
 
@@ -108,35 +107,39 @@ class CalcularPeriodo
 
     private function createPeriodoPagoDetalles(NomContratos $contrato, NomPeriodoPagos $periodoPago)
     {
+        $factory = $this->periodoPagoDetalleFactory;
+
         $periodoPagoDetalles = [];
-        $periodoPagoDetalles[] = $this->periodoPagoDetalleFactory->createPeriodoPagoDetalleSalarioBase($contrato, $periodoPago);
+        $periodoPagoDetalles[] = $factory->createPeriodoPagoDetalleSalarioBase($contrato, $periodoPago);
 
         if ($contrato->auxilio_transporte) {
-			$periodoPagoDetalles[] = $this->periodoPagoDetalleFactory->createPeriodoPagoDetalleTransporte($contrato, $periodoPago);
-		}
+            $periodoPagoDetalles[] = $factory->createPeriodoPagoDetalleTransporte($contrato, $periodoPago);
+        }
 
         $periodoPago->loadMissing(['novedades.concepto']);
-		$novedades = $periodoPago->novedades->sortBy(function($novedad, $key) {
-			return $novedad->concepto->id_concepto_porcentaje;
-		});
 
-        foreach ($novedades as $key => $novedad) {
-            if(count(explode("liquidacion/:",$novedad->observacion)) > 1) {
-                $periodoPagoDetalles[] = $this->periodoPagoDetalleFactory->createPeriodoPagoDetalleNovedadGeneralLiquidacion($novedad);
+        // Los préstamos se calculan aparte
+        $novedades = $periodoPago->novedades
+            ->reject(fn ($n) => $n->concepto->concepto_fijo == NomConceptos::CONCEPTO_PRESTAMO
+                && !str_contains($n->observacion, 'liquidacion/:'))
+            ->sortBy(fn ($n) => $n->concepto->id_concepto_porcentaje);
+
+        foreach ($novedades as $novedad) {
+            if (str_contains($novedad->observacion, 'liquidacion/:')) {
+                $periodoPagoDetalles[] = $factory->createPeriodoPagoDetalleNovedadGeneralLiquidacion($novedad);
             } else if ($novedad->concepto->codigo == NomConceptos::CODE_PRIMA) {
-                $periodoPagoDetalles[] = $this->periodoPagoDetalleFactory->createPeriodoPagoDetallePrima($novedad);
+                $periodoPagoDetalles[] = $factory->createPeriodoPagoDetallePrima($novedad);
             } else {
-                $periodoPagoDetalles[] = $this->periodoPagoDetalleFactory->createPeriodoPagoDetalleNovedadGeneral(
-                    $contrato,
-                    $periodoPago,
-                    $novedad,
-                    $periodoPagoDetalles
+                $periodoPagoDetalles[] = $factory->createPeriodoPagoDetalleNovedadGeneral(
+                    $contrato, $periodoPago, $novedad, $periodoPagoDetalles
                 );
             }
         }
-        
-        $periodoPagoDetalles[] = $this->periodoPagoDetalleFactory->createPeriodoPagoDetalleSalud($contrato, $periodoPago, $periodoPagoDetalles);
-        $periodoPagoDetalles[] = $this->periodoPagoDetalleFactory->createPeriodoPagoDetallePension($contrato, $periodoPago, $periodoPagoDetalles);
+
+        array_push($periodoPagoDetalles, ...$factory->createPeriodoPagoDetallesPrestamo($periodoPago));
+
+        $periodoPagoDetalles[] = $factory->createPeriodoPagoDetalleSalud($contrato, $periodoPago, $periodoPagoDetalles);
+        $periodoPagoDetalles[] = $factory->createPeriodoPagoDetallePension($contrato, $periodoPago, $periodoPagoDetalles);
 
         $periodoPago->detalles()->saveMany($periodoPagoDetalles);
 

@@ -11,6 +11,11 @@ class NomConceptos extends Model
 {
     use HasFactory;
 
+    const CONCEPTO_MANUAL = '0';
+    const CONCEPTO_FIJO = '1';
+    const CONCEPTO_AHORRO = '2';
+    const CONCEPTO_PRESTAMO = '3';
+
     const CODE_INTERES_CESANTIAS = '031';
     const CODE_PRIMA = '032';
 

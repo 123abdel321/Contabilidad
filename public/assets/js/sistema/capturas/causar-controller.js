@@ -212,11 +212,32 @@ function initTablesCausar() {
                     return v ? ppMoney.format(v) : '';
                 }
             },
-
-            { data: 'fecha_inicio', defaultContent: '' },
-            { data: 'fecha_fin',    defaultContent: '' },
-            { data: 'hora_inicio',  defaultContent: '' },
-            { data: 'hora_fin',     defaultContent: '' }
+            // FECHA INICIO (fecha + hora)
+            {
+                data: 'fecha_inicio',
+                defaultContent: '',
+                render: function (d, type, row) {
+                    if (type !== 'display') return d || '';
+                    const fecha = d || '';
+                    const hora = row.hora_inicio || '';
+                    if (!fecha && !hora) return '';
+                    if (fecha && hora) return `${fecha} ${hora}`;
+                    return fecha || hora;
+                }
+            },
+            // FECHA FIN (fecha + hora)
+            {
+                data: 'fecha_fin',
+                defaultContent: '',
+                render: function (d, type, row) {
+                    if (type !== 'display') return d || '';
+                    const fecha = d || '';
+                    const hora = row.hora_fin || '';
+                    if (!fecha && !hora) return '';
+                    if (fecha && hora) return `${fecha} ${hora}`;
+                    return fecha || hora;
+                }
+            }
         ],
         columnDefs: [
             { targets: 2, className: 'td-dev',
@@ -1019,7 +1040,7 @@ function initCausarNomina() {
                                         <span class="group-hint">(clic para expandir/contraer)</span>
                                     </div>
 
-                                    <div style="margin-left: 25px; white-space: nowrap;">
+                                    <div style="margin-left: auto; white-space: nowrap;">
                                         <label class="causar-chip" onclick="event.stopPropagation()" title="Marcar para causar el periodo">
                                             <input class="check-causar-periodo" type="checkbox" data-periodo-ids="${uniquePeriodIds.join(',')}">
                                             <span>Seleccionar Periodo (${uniquePeriodIds.length} empleados)</span>
@@ -1175,7 +1196,7 @@ function initCausarNomina() {
                 ppCountUp('#devengado_detalle_total', t.devengados);
                 ppCountUp('#deduccion_detalle_total', t.deducciones);
                 ppCountUp('#neto_detalle_total', t.neto);
-                $('#pp_footer_neto').text(ppMoney.format(t.neto));
+                // $('#pp_footer_neto').text(ppMoney.format(t.neto));
 
                 const pctDed = t.devengados > 0 ? (t.deducciones / t.devengados) * 100 : 0;
                 $('#pp_pct_deduccion').text(`${pctDed.toFixed(1)}% del devengado`);

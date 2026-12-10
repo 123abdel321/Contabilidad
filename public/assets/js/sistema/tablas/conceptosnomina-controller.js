@@ -18,6 +18,15 @@ function conceptosnominaInit() {
         customClass: 'popover-formas-pagos'
     });
 
+    let searchTimer = null;
+    $('#searchInputConceptosNomina').on('keyup', function () {
+        clearTimeout(searchTimer);
+        const val = this.value;
+        searchTimer = setTimeout(() => {
+            conceptos_nomina_table.search(val).draw();
+        }, 350); // debounce 350ms
+    });
+
     $('.water').hide();
 }
 
@@ -47,20 +56,20 @@ function cargarTablasConceptosNomina() {
                     draw: d.draw,
                     start: d.start,
                     length: d.length,
-                    search: d.search.value,
+                    search: $('#searchInputConceptosNomina').val() || d.search.value,
                     order_column: d.order[0]?.column ?? 0,
                     order_dir: d.order[0]?.dir ?? 'asc'
                 };
             }
         },
         columns: [
+            {"data":'codigo'},
             {"data": function (row, type, set){  
                 if (row.tipo_concepto) {
                     return row.tipo_concepto_nombre
                 }
                 return '';
             }},
-            {"data":'codigo'},
             {"data":'nombre'},
             {"data": function (row, type, set){  
                 if (row.cuenta_administrativos) {
@@ -100,7 +109,9 @@ function cargarTablasConceptosNomina() {
             }},
             { data: "valor_mensual", render: $.fn.dataTable.render.number(',', '.', 2, ''), className: 'dt-body-right'},
             {"data": function (row, type, set){
-                if (row.concepto_fijo) return 'Fijo';
+                if (row.concepto_fijo == 1) return 'Fijo';
+                if (row.concepto_fijo == 2) return 'Ahorro';
+                if (row.concepto_fijo == 3) return 'Prestamo';
                 return 'Manual';
             }},
             {"data": function (row, type, set){

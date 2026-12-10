@@ -25,6 +25,7 @@ return new class extends Migration
             $table->date('fecha_fin')->nullable()->comment('Fecha final del evento (usado en Novedades Electrónicas - NE)');
             $table->time('hora_inicio', 0)->nullable()->comment('Hora inicial del evento (usado en NE cuando aplica por horas)');
             $table->time('hora_fin', 0)->nullable()->comment('Hora final del evento (usado en NE cuando aplica por horas)');
+            $table->char('nom_novedades_generales', 50)->nullable()->comment('Documento de referencia del extracto (préstamo)');
             $table->integer('created_by')->nullable();
             $table->integer('updated_by')->nullable();
             $table->timestamps();

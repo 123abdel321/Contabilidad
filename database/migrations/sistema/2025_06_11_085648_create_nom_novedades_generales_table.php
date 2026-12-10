@@ -28,6 +28,7 @@ return new class extends Migration
             $table->date('fecha_fin')->nullable()->comment('Fecha de fin de la novedad (especialmente para Nómina Electrónica)');
             $table->time('hora_inicio')->nullable()->comment('Hora de inicio (solo para novedades horarias en Nómina Electrónica)');
             $table->time('hora_fin')->nullable()->comment('Hora de fin (solo para novedades horarias en Nómina Electrónica)');
+            $table->char('nom_novedades_generales', 50)->nullable()->comment('Documento de referencia del extracto (préstamo)');
             $table->integer('created_by')->nullable();
             $table->integer('updated_by')->nullable();
             $table->timestamps();
