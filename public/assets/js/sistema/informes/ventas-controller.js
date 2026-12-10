@@ -321,7 +321,7 @@ function cargarCombosVentas() {
             data: function (params) {
                 var query = {
                     q: params.term,
-                    tipo_resoluciones: [0, 1],
+                    tipo_resoluciones: [0, 1, 3],
                     _type: 'query'
                 }
                 return query;
