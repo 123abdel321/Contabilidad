@@ -906,8 +906,8 @@ function mostrarValoresPagos() {
     }
 
     $('#movimientoContablePago').show();
-
-    if (!((totalAbonos + totalAnticipos) - (totalPagos + totalCXP)) && $('#id_nit_pago').val()) {
+    var total_abono_pago = stringToNumberFloat($('#total_abono_pago').val());
+    if (!((total_abono_pago) - (totalPagos + totalCXP)) && $('#id_nit_pago').val() && total_abono_pago > 0) {
         $('#crearCapturaPago').show();
         $('#crearCapturaPagoDisabled').hide();
     } else {
@@ -1009,9 +1009,15 @@ function calcularPagosPagos(idFormaPago = null, mostrarBotonGuardar = true) {
         $('#pago_forma_pago_'+idFormaPago).val(0);
     }
 
-    var [totalSaldo, totalAbonos, totalAnticipos] = totalValoresPagos();
     var [totalPagos, totalCXP] = totalFormasPagoPagos();
-    var totalFaltante = (totalAbonos + totalAnticipos) - (totalPagos + totalCXP);
+    var [totalSaldo, totalAbonos, totalAnticipos] = totalValoresPagos();
+    var totalAbonoPago = stringToNumberFloat($('#total_abono_pago').val());
+    
+    totalAbonos = Math.abs(totalAbonos).toFixed(2);
+    totalAnticipos = Math.abs(totalAnticipos).toFixed(2);
+    totalAbonoPago = Math.abs(totalAbonoPago).toFixed(2);
+
+    var totalFaltante = (totalAbonos + totalAnticipos) - (totalAbonoPago);
 
     if (idFormaPago && totalFaltante < 0) {
         var [totalPagos, totalCXP] = totalFormasPagoPagos(idFormaPago);
@@ -1044,7 +1050,13 @@ function changeFormaPagoPago(idFormaPago, event, anticipo, id_cuenta) {
 
         var [totalPagos, totalCXP] = totalFormasPagoPagos();
         var [totalSaldo, totalAbonos, totalAnticipos] = totalValoresPagos();
-        var totalFaltante = (totalAbonos + totalAnticipos) - (totalPagos + totalCXP);
+        var totalAbonoPago = stringToNumberFloat($('#total_abono_pago').val());
+        
+        totalAbonos = Math.abs(totalAbonos).toFixed(2);
+        totalAnticipos = Math.abs(totalAnticipos).toFixed(2);
+        totalAbonoPago = Math.abs(totalAbonoPago).toFixed(2);
+
+        var totalFaltante = (totalAbonos + totalAnticipos) - (totalAbonoPago);
 
         if (anticipo) {
 
@@ -1066,7 +1078,7 @@ function changeFormaPagoPago(idFormaPago, event, anticipo, id_cuenta) {
             }
         }
 
-        if (totalFaltante == 0) {
+        if (totalFaltante == 0 && total_abono_pago > 0) {
             validateSavePagos();
             return;
         }
