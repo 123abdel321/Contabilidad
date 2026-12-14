@@ -233,7 +233,7 @@ class CausarNominaController extends Controller
                 ])
                 ->with([
                     'concepto:id,codigo,nombre',
-                    'periodoPago:id,id_empleado,estado',
+                    'periodoPago:id,id_empleado,estado,fecha_inicio_periodo,fecha_fin_periodo',
                     'periodoPago.empleado:id,razon_social,primer_nombre,otros_nombres,primer_apellido,segundo_apellido,numero_documento,digito_verificacion',
                 ])
                 ->when($request->has('id_periodo_pago'), function ($q) use ($request) {

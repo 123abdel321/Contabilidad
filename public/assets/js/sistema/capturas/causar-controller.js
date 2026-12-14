@@ -1180,6 +1180,26 @@ function initCausarNomina() {
                 $('#pp_email').text(emp.email || 'Sin correo');
                 $('#pp_telefono').text(emp.telefono_1 || 'Sin teléfono');
 
+                // ===== PERIODO (nuevo) =====
+                const inicio = periodo.fecha_inicio_periodo
+                    || periodo.fecha_inicio_periodo_formatted
+                    || '';
+                const fin = periodo.fecha_fin_periodo
+                    || periodo.fecha_fin_periodo_formatted
+                    || '';
+
+                if (inicio && fin) {
+                    $('#pp_periodo').html(
+                        `<i class="fas fa-calendar-alt"></i> ${ppFecha(inicio)} al ${ppFecha(fin)}`
+                    );
+                } else if (inicio) {
+                    $('#pp_periodo').html(`<i class="fas fa-calendar-alt"></i> Desde ${ppFecha(inicio)}`);
+                } else if (periodo.fecha_periodo) {
+                    $('#pp_periodo').html(`<i class="fas fa-calendar-alt"></i> ${esc(periodo.fecha_periodo)}`);
+                } else {
+                    $('#pp_periodo').text('');
+                }
+
                 // Contrato
                 const c = emp.contrato_actual || {};
                 $('#pp_tipo_contrato').text(ppTermino[c.termino] || '—');
@@ -1187,7 +1207,7 @@ function initCausarNomina() {
                 $('#pp_salario_base').text(c.salario ? ppMoney.format(c.salario) : '—');
                 $('#pp_inicio_contrato').text(ppFecha(c.fecha_inicio_contrato));
 
-                // Estado (ajusta el mapeo a los valores reales de tu campo "estado")
+                // Estado
                 const estados = { 0: ['Pendiente', 'pend'], 1: ['Causado', 'ok'] };
                 const [txt, cls] = estados[periodo.estado] || ['—', ''];
                 $('#pp_estado').text(txt).removeClass('ok pend').addClass(cls);
@@ -1196,7 +1216,6 @@ function initCausarNomina() {
                 ppCountUp('#devengado_detalle_total', t.devengados);
                 ppCountUp('#deduccion_detalle_total', t.deducciones);
                 ppCountUp('#neto_detalle_total', t.neto);
-                // $('#pp_footer_neto').text(ppMoney.format(t.neto));
 
                 const pctDed = t.devengados > 0 ? (t.deducciones / t.devengados) * 100 : 0;
                 $('#pp_pct_deduccion').text(`${pctDed.toFixed(1)}% del devengado`);
@@ -1292,9 +1311,33 @@ const ppTermino = { 1: 'Término fijo', 2: 'Indefinido', 3: 'Obra o labor', 4: '
 
 function ppFecha(f) {
     if (!f) return '—';
-    const [y, m, d] = f.substring(0, 10).split('-');
+
     const meses = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-    return `${d}-${meses[+m - 1]}-${y}`;
+    const s = String(f).trim();
+
+    // 1) ISO: YYYY-MM-DD (o con hora)
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+        const [y, m, d] = s.substring(0, 10).split('-');
+        return `${d}-${meses[+m - 1]}-${y}`;
+    }
+
+    // 2) dd-Mon-yyyy  (ej: 14-Dec-2026)
+    const m2 = s.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/);
+    if (m2) {
+        const dia = m2[1].padStart(2, '0');
+        const idx = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec']
+            .indexOf(m2[2].toLowerCase());
+        if (idx >= 0) return `${dia}-${meses[idx]}-${m2[3]}`;
+    }
+
+    // 3) Fallback con Date
+    const dt = new Date(s);
+    if (!isNaN(dt)) {
+        const dd = String(dt.getDate()).padStart(2, '0');
+        return `${dd}-${meses[dt.getMonth()]}-${dt.getFullYear()}`;
+    }
+
+    return s;
 }
 
 function ppCountUp(selector, target, duration = 700) {
