@@ -18,11 +18,17 @@ class PeriodoPagoDetallePension extends AbstractPeriodoPagoDetalle
 		
 		$concepto = $this->getPensionConcepto();
 		$valor = $this->calculateValorPension($concepto);
+        $fondoPension = $this->contrato->fondo_pension;
+		$observacion = $fondoPension
+			? "{$fondoPension->codigo} - {$fondoPension->descripcion}"
+			: $concepto->nombre;
+
+		$observacion = mb_strtoupper($observacion, 'UTF-8');
 
 		return new NomPeriodoPagoDetalles([
 			'id_concepto' => $concepto->id,
 			'tipo_unidad' => $concepto->unidad,
-			'observacion' => $concepto->nombre,
+			'observacion' => $observacion,
             'porcentaje' => $concepto->porcentaje,
 			'unidades' => null,
 			'valor' => $valor,

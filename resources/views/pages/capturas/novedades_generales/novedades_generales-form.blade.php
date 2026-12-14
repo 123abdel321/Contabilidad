@@ -35,23 +35,12 @@
         border-radius: 999px !important;
     }
 
-    /* Documentos del préstamo */
-    #novedadesGeneralesFormModal .nv-doc { display: block; position: relative; margin: 0 0 8px; cursor: pointer; }
-    #novedadesGeneralesFormModal .nv-doc input { position: absolute; opacity: 0; }
-    #novedadesGeneralesFormModal .nv-doc-box {
-        display: flex; justify-content: space-between; align-items: center; gap: 12px;
-        padding: 10px 14px; border: 1px solid #dee2e6; border-radius: 8px;
+    /* Documentos del préstamo (Select2) */
+    #novedadesGeneralesFormModal .select2-results__option .row { --bs-gutter-x: 0; }
+    #novedadesGeneralesFormModal .select2-container .select2-selection--single { height: var(--h) !important; }
+    #novedadesGeneralesFormModal .select2-container .select2-selection--single .select2-selection__rendered {
+        line-height: calc(var(--h) - 2px) !important;
     }
-    #novedadesGeneralesFormModal .nv-doc input:checked + .nv-doc-box {
-        border-color: var(--bs-primary); box-shadow: 0 0 0 1px var(--bs-primary);
-        background: rgba(var(--bs-primary-rgb), .06);
-    }
-    #novedadesGeneralesFormModal .nv-doc input:focus-visible + .nv-doc-box { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
-    #novedadesGeneralesFormModal .was-validated .nv-doc input:invalid + .nv-doc-box { border-color: #dc3545; }
-    #novedadesGeneralesFormModal .nv-saldo { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-    #novedadesGeneralesFormModal .pf-empty { display: none; }
-    #novedadesGeneralesFormModal .novedad-detalle:not(:has([id^="div-"]:not([style*="display: none"]))) .pf-empty { display: block; }
 
     /* Observación */
     #novedadesGeneralesFormModal .nv-obs { margin-top: 12px; }
@@ -61,6 +50,9 @@
         line-height: 1.4 !important;
         height: auto !important;
     }
+    #novedadesGeneralesFormModal #nvExtractoResumen { margin-bottom: 0; }
+    #novedadesGeneralesFormModal .select2-selection__rendered { display: flex; align-items: center; }
+    #novedadesGeneralesFormModal .select2-selection__rendered .fw-bold { white-space: nowrap; }
 </style>
 
 <div class="modal fade" id="novedadesGeneralesFormModal" tabindex="-1" role="dialog"
@@ -156,8 +148,13 @@
                         </div>
 
                         <div id="div-id_extracto_novedades_generales" class="mt-3" style="display:none;">
-                            <div class="form-label fw-semibold">Documento del préstamo <span class="text-danger">*</span></div>
-                            <div id="nvExtractos"></div>
+                            <label for="id_extracto_novedades_generales" class="form-label fw-semibold">
+                                Documento del préstamo <span class="text-danger">*</span>
+                            </label>
+                            <select name="documento_referencia" id="id_extracto_novedades_generales"
+                                    class="form-select" required style="width:100%;"></select>
+
+                            <div id="nvExtractoResumen" class="alert alert-light border py-2 px-3 small mt-2" style="display:none;"></div>
                         </div>
 
                         <!-- Observación -->

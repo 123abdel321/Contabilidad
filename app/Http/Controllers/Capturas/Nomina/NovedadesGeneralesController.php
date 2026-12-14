@@ -337,7 +337,7 @@ class NovedadesGeneralesController extends Controller
                 ->where('id', $request->get('id'))
                 ->first();
             
-            if ($nodedadGeneral->periodo_pago->estado == 2) {
+            if ($nodedadGeneral->periodo_pago?->estado == 2) {
                 $validator->errors()->add('periodo_pago', 'El periodo pago ya se encuentra pagado.');
 
                 return response()->json([

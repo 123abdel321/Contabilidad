@@ -18,11 +18,17 @@ class PeriodoPagoDetalleSalud extends AbstractPeriodoPagoDetalle
 
 		$concepto = $this->getSaludConcepto();
 		$valor = $this->calcularValorSalud($concepto);
-		
+		$fondoSalud = $this->contrato->fondo_salud;
+		$observacion = $fondoSalud
+			? "{$fondoSalud->codigo} - {$fondoSalud->descripcion}"
+			: $concepto->nombre;
+
+		$observacion = mb_strtoupper($observacion, 'UTF-8');
+
 		return new NomPeriodoPagoDetalles([
 			'id_concepto' => $concepto->id,
 			'tipo_unidad' => $concepto->unidad,
-			'observacion' => $concepto->nombre,
+			'observacion' => $observacion,
 			'porcentaje' => $concepto->porcentaje,
 			'unidades' => null,
 			'valor' => $valor,
@@ -44,7 +50,7 @@ class PeriodoPagoDetalleSalud extends AbstractPeriodoPagoDetalle
         if ($this->conceptoSalud === null) {
             $this->conceptoSalud = NomConceptos::where('tipo_concepto', 'salud')
                 ->firstOrFail();
-                
+				
             if (!$this->conceptoSalud->porcentaje) {
                 throw new InvalidArgumentException("El concepto de salud no tiene porcentaje configurado");
             }

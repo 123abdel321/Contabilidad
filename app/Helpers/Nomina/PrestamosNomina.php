@@ -48,15 +48,18 @@ class PrestamosNomina
             if ($valor <= 0) continue; // préstamo ya pagado
 
             $usadoAhora[$documento] = ($usadoAhora[$documento] ?? 0) + $valor;
+        
+            $partes = explode('%', $documento);
+            $numero = $partes[1] ?? null;
 
             $detalle = new NomPeriodoPagoDetalles([
                 'id_concepto' => $novedad->id_concepto,
                 'tipo_unidad' => $novedad->concepto->unidad,
                 'porcentaje' => 0,
-                'observacion' => $novedad->observacion,
+                'observacion' => $numero ? 'Doc ref: '.$numero.' - '.$novedad->observacion : $novedad->observacion,
                 'unidades' => $novedad->unidades,
-                'valor' => $valor,
-                'base' => 0,
+                'valor' => $valor * -1,
+                'base' => $disponible,
                 'documento_referencia' => $documento,
             ]);
             $detalle->setRelation('concepto', $novedad->concepto);

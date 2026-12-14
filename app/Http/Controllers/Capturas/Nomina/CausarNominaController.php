@@ -26,6 +26,7 @@ use App\Models\Sistema\PlanCuentas;
 use App\Models\Sistema\Comprobantes;
 use App\Models\Sistema\VariablesEntorno;
 use App\Models\Sistema\DocumentosGeneral;
+use App\Models\Sistema\Nomina\NomConceptos;
 use App\Models\Sistema\Nomina\NomContratos;
 use App\Models\Sistema\Nomina\NomPeriodoPagos;
 use App\Models\Sistema\Nomina\NomPeriodoPagoDetalles;
@@ -731,11 +732,11 @@ class CausarNominaController extends Controller
         
         // Procesar detalles
         foreach ($periodoPago->detalles as $detallePeriodoPago) {
+            
             $concepto = $detallePeriodoPago->concepto;
             $relacionCuentaTipoEmpleado = 'cuenta_' . NomContratos::TIPOS_EMPLEADO[$contrato->tipo_empleado];
-            
+
             $cuenta = $concepto->{$relacionCuentaTipoEmpleado};
-            
             if (!$cuenta) {
                 $tipoEmpleadoLabel = str_replace('_', ' de ', $relacionCuentaTipoEmpleado);
                 $errors['Tablas <b style="color: #38ff00">→</b> Concepto de nomina'] = ['cuenta' => " <b style='color: #00ffff'>{$concepto->codigo}</b> - <b style='color: #00ffff'>{$concepto->nombre}</b> no tiene <b style='color: #00ffff'>{$tipoEmpleadoLabel}</b> asociada."];
@@ -749,17 +750,27 @@ class CausarNominaController extends Controller
                 continue;
             }
 
+            $documentoReferencia = $fecha;
+            $naturalezaCuenta = $cuenta->naturaleza_cuenta;
+
+            if ($concepto->concepto_fijo == NomConceptos::CONCEPTO_PRESTAMO) {
+                $dataDocRef = $detallePeriodoPago->documento_referencia;
+                $partes = explode('%', $detallePeriodoPago->documento_referencia);
+                $documentoReferencia = $partes[1] ?? null;
+                $naturalezaCuenta = PlanCuentas::CREDITO;
+            }            
+
             $row = new DocumentosGeneral([
                 "id_cuenta" => $cuenta->id,
                 "id_nit" => $idNit['id_nit'],
                 "id_centro_costos" => $contrato->id_centro_costo,
-                "documento_referencia" => $fecha,
+                "documento_referencia" => $documentoReferencia,
                 "concepto" => $concepto->nombre . ' / ' . $datosConcepto,
-                "debito" => $cuenta->naturaleza_cuenta === PlanCuentas::DEBITO ? abs($detallePeriodoPago->valor) : 0,
-                "credito" => $cuenta->naturaleza_cuenta === PlanCuentas::CREDITO ? abs($detallePeriodoPago->valor) : 0,
+                "debito" => abs($detallePeriodoPago->valor),
+                "credito" => abs($detallePeriodoPago->valor),
             ]);
 
-            $documentoGeneral->addRow($row);
+            $documentoGeneral->addRow($row, $naturalezaCuenta);
         }
 
         // Verificar errores antes de guardar

@@ -354,21 +354,22 @@ class Documento
     protected function validateUnbalancedDocument()
     {
         $totals = $this->getTotals();
-
+        
         if ($this->isUnbalanced()) {
             $validate = false;
 
             $capturarDocumentosDescuadrados = VariablesEntorno::where('nombre', 'capturar_documento_descuadrado')->first();
-            
+            // dd($capturarDocumentosDescuadrados);
             // 1. Validar por Variable de Entorno
             if (!$capturarDocumentosDescuadrados || $capturarDocumentosDescuadrados->valor == 0) {
                 $validate = true;
             }
+            
             // 2. Validar por parámetro del constructor
-            if (!$this->saveUnbalancedDocuments) {
+            if (!$this->saveUnbalancedDocuments && $capturarDocumentosDescuadrados->valor == 0) {
                 $validate = true;
             }
-            
+
             if ($validate) {
                 // Obtener cuentas con sus valores
                 $cuentasData = [];
@@ -535,7 +536,7 @@ class Documento
         if ($this->captura && $this->isUnbalanced()) {
             $this->validateUnbalancedDocument();
         }
-
+        
         if ($this->hasErrors()) {
             return false;
         }

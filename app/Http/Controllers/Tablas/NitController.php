@@ -475,7 +475,7 @@ class NitController extends Controller
                 'id_tipo_documento',
                 'id_ciudad',
                 'primer_nombre',
-                \DB::raw('numero_documento AS segundo_nombre'),
+                'numero_documento',
                 'primer_apellido',
                 'segundo_apellido',
                 'email',
@@ -485,6 +485,7 @@ class NitController extends Controller
                 'porcentaje_reteica',
                 'apartamentos',
                 'id_responsabilidades',
+                'logo_nit',
                 \DB::raw('telefono_1 AS telefono'),
                 \DB::raw("(CASE
                     WHEN id IS NOT NULL AND razon_social IS NOT NULL AND razon_social != '' THEN CONCAT(numero_documento, ' - ', razon_social)

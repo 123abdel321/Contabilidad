@@ -37,6 +37,23 @@ function diffHoras(hhmmDesde, hhmmHasta) {
     return diff / 60;
 }
 
+function esc(s) {
+    return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+// bucketUrl es una constante global ya existente en tu app.
+// Si el path viene con http(s), se respeta; si viene a medias, se le antepone bucketUrl.
+function nvUrlLogo(logo) {
+    if (!logo) return '/img/sin_imagen.png';
+    if (/^https?:\/\//i.test(logo)) return logo;
+    return bucketUrl.replace(/\/$/, '') + '/' + String(logo).replace(/^\//, '');
+}
+
 function sincronizarUnidadesConHoras() {
     const conceptoSel = $('#id_concepto_novedades_generales').select2('data')[0];
     if (!conceptoSel || conceptoSel.unidad != 0) return;
@@ -82,7 +99,7 @@ const NV_RANGOS = {
     hrndfs: [['19:00','22:00'], ['22:00','06:00']],
 };
 
-let nvTipo = null, nvConcepto = null, nvPeticion = 0;
+let nvTipo = null, nvConcepto = null, nvPeticion = 0, nvExtractoSeleccionado = null;
 
 const nvEditando = () => !!$('#id_novedades_generales_up').val();
 const nvISO = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
@@ -221,9 +238,9 @@ function cargarTablasNovedades() {
             mostrarDatosNovedadesGenerales(data.concepto);
             actualizarResumenNovedad();
 
-            // Preseleccionar la tarjeta del préstamo guardado (ajusta el nombre del campo si aplica)
+            // Preseleccionar el documento del préstamo guardado
             if (data.concepto && data.concepto.concepto_fijo == 3 && data.documento_referencia) {
-                $(`#nvExtractos input[value="${data.documento_referencia}"]`).prop('checked', true);
+                nvCargarExtractos(data.documento_referencia);
             }
 
             $("#novedadesGeneralesFormModal").modal('show');
@@ -269,7 +286,7 @@ function cargarTablasNovedades() {
 }
 
 // ============================================================
-// SELECT2 (sin el combo de extracto, ahora son tarjetas)
+// SELECT2
 // ============================================================
 function cargarSelect2Novedades() {
     const commonLang = {
@@ -289,7 +306,9 @@ function cargarSelect2Novedades() {
             dataType: 'json',
             data: params => ({ search: params.term }),
             processResults: data => ({ results: data.data })
-        }
+        },
+        templateResult: nvFormatEmpleado,
+        templateSelection: nvFormatEmpleadoSeleccion
     });
 
     $comboConceptoNovedades = $('#id_concepto_novedades_generales').select2({
@@ -347,7 +366,8 @@ function clearFormNovedadesGenerales() {
     $("#updateNovedadesGenerales").hide();
     $("#saveNovedadesGeneralesLoading").hide();
     $("#horasResumen").hide();
-    $("#nvRangos, #nvExtractos").empty();
+    $("#nvRangos").empty();
+    nvLimpiarExtractoSelect();
     $("#nvAviso").hide();
 
     const hoy = fechaHoyISO();
@@ -423,7 +443,7 @@ function mostrarDatosNovedadesGenerales(c) {
         campo('fecha_desde', prestamo);
         nvCargarExtractos();
     } else {
-        $('#nvExtractos').empty();
+        nvLimpiarExtractoSelect();
     }
 
     nvPintarRangos();
@@ -500,52 +520,204 @@ function nvAvisar() {
 }
 
 // ============================================================
-// EXTRACTOS (tarjetas de préstamo)
+// EXTRACTOS (Select2 de préstamos)
 // ============================================================
-function nvMensaje(texto) {
-    $('#nvExtractos')
-        .empty()
-        .append($('<div class="text-muted small py-2"></div>').text(texto))
-        .append('<input type="text" class="d-none" required>');
+function nvLimpiarExtractoSelect() {
+    const $el = $('#id_extracto_novedades_generales');
+    if (!$el.length) return;
+    $el.empty().val(null).trigger('change');
+    $el.prop('disabled', true);
+    nvExtractoSeleccionado = null;
+    nvPintarResumenExtracto();
 }
 
-function nvCargarExtractos() {
+function nvCargarExtractos(documentoPreseleccionado = null) {
     const idNit = $('#id_empleado_novedades_generales').val();
-    const turno = ++nvPeticion;
-    if (!idNit) return nvMensaje('Selecciona el empleado para ver sus préstamos.');
-    nvMensaje('Buscando préstamos...');
+    const $el = $('#id_extracto_novedades_generales');
 
-    $.ajax({
-        url: 'api/extracto',
-        method: 'GET',
-        headers: headers,
-        dataType: 'json',
-        data: { id_tipo_cuenta: [3, 7], id_nit: idNit, _type: 'query' }
-    }).done(res => {
-        if (turno !== nvPeticion) return;
-        const items = res.data || [];
-        if (!items.length) return nvMensaje('Este empleado no tiene préstamos con saldo.');
+    nvInitExtractoSelect();
 
-        const $lista = $('#nvExtractos').empty();
-        items.forEach(it => {
-            const valorId = it.id_cuenta+'%'+it.documento_referencia;   // ← documento, no id_cuenta
-            const $item = $(`<label class="nv-doc">
-                <input type="radio" name="documento_referencia" required>
-                <span class="nv-doc-box">
-                    <span><strong class="nv-titulo"></strong><span class="d-block small text-muted nv-sub"></span></span>
-                    <span class="nv-saldo"></span>
-                </span></label>`);
-            $item.find('input').val(valorId).prop('checked', items.length === 1);
-            $item.find('.nv-titulo').text(`Documento ${it.documento_referencia}`);
-            $item.find('.nv-sub').text(`${it.cuenta} ${it.nombre_cuenta} · ${String(it.fecha_manual || '').slice(0, 10)}`);
-            $item.find('.nv-saldo').text(Number(it.saldo || 0).toLocaleString('es-CO', {
-                style: 'currency', currency: 'COP'
-            }));
-            $lista.append($item);
-        });
-    }).fail(() => {
-        if (turno === nvPeticion) nvMensaje('No se pudieron consultar los préstamos. Vuelve a elegir el concepto.');
+    if (!idNit) {
+        nvLimpiarExtractoSelect();
+        return;
+    }
+
+    $el.prop('disabled', false);
+
+    // Si venimos de edición y hay un documento guardado, lo dejamos como opción seleccionada
+    // (el Select2 ajax no lo tendrá en su lista hasta que se busque, así que lo inyectamos).
+    if (documentoPreseleccionado) {
+        const yaExiste = $el.find(`option[value="${documentoPreseleccionado}"]`).length > 0;
+        if (!yaExiste) {
+            const doc = String(documentoPreseleccionado).split('%').pop();
+            $el.append(new Option(`Documento ${doc}`, documentoPreseleccionado, false, false));
+        }
+        $el.val(documentoPreseleccionado).trigger('change');
+
+        // Traer el objeto completo del extracto preseleccionado para mostrar su saldo
+        nvTraerExtractoPorId(documentoPreseleccionado);
+    } else {
+        nvExtractoSeleccionado = null;
+        nvPintarResumenExtracto();
+    }
+}
+
+function nvInitExtractoSelect() {
+    const $el = $('#id_extracto_novedades_generales');
+    if (!$el.length || $el.data('select2')) return; // ya inicializado
+
+    const commonLang = {
+        noResults: () => "No hay resultado",
+        searching: () => "Buscando...",
+        inputTooShort: () => "Introduce 1 o más caracteres"
+    };
+
+    $el.select2({
+        theme: 'bootstrap-5',
+        width: '100%',
+        dropdownParent: $('#novedadesGeneralesFormModal'),
+        allowClear: false,
+        placeholder: 'Selecciona el documento del préstamo',
+        language: commonLang,
+        ajax: {
+            url: 'api/extracto',
+            headers: headers,
+            dataType: 'json',
+            delay: 250,
+            data: (params) => ({
+                id_tipo_cuenta: [3, 7],
+                id_nit: $('#id_empleado_novedades_generales').val(),
+                _type: 'query',
+                search: params.term
+            }),
+            processResults: (res) => ({
+                results: (res.data || []).map(it => ({
+                    id: `${it.id_cuenta}%${it.documento_referencia}`,
+                    text: `Documento ${it.documento_referencia}`,
+                    documento_referencia: it.documento_referencia,
+                    cuenta: it.cuenta,
+                    nombre_cuenta: it.nombre_cuenta,
+                    fecha_manual: it.fecha_manual,
+                    saldo: Number(it.saldo || 0)
+                }))
+            })
+        },
+        templateResult: nvFormatExtracto,
+        templateSelection: nvFormatExtractoSeleccion
     });
+
+    // Guardar el objeto completo al seleccionar y pintar el resumen
+    $el.on('select2:select', function (e) {
+        const item = e.params.data;
+        nvExtractoSeleccionado = item || null;
+        nvPintarResumenExtracto();
+    });
+
+    // Limpiar estado al deseleccionar
+    $el.on('select2:unselect', function () {
+        nvExtractoSeleccionado = null;
+        nvPintarResumenExtracto();
+    });
+}
+
+function nvFormatExtracto(item) {
+    if (item.loading) return item.text;
+    if (!item.id) return item.text;
+
+    const saldo = Number(item.saldo || 0).toLocaleString('es-CO', {
+        style: 'currency', currency: 'COP', maximumFractionDigits: 0
+    });
+
+    return $(`
+        <div class="row g-0 align-items-center">
+            <div class="col-8">
+                <div class="fw-semibold" style="font-size:12px;">Documento ${esc(item.documento_referencia)}</div>
+                <div class="small text-muted">${esc(item.cuenta || '')} ${esc(item.nombre_cuenta || '')} · ${esc(String(item.fecha_manual || '').slice(0, 10))}</div>
+            </div>
+            <div class="col-4 text-end">
+                <div class="fw-bold" style="font-size:12px; font-variant-numeric: tabular-nums;">${esc(saldo)}</div>
+            </div>
+        </div>
+    `);
+}
+
+function nvFormatExtractoSeleccion(item) {
+    if (!item.id) return item.text || '';
+
+    const saldo = Number(item.saldo || 0).toLocaleString('es-CO', {
+        style: 'currency', currency: 'COP', maximumFractionDigits: 0
+    });
+
+    // En la selección mostramos documento + saldo (una sola línea, compacta)
+    return $(`
+        <span>
+            <strong>Doc. ${esc(item.documento_referencia)}</strong>
+            <span class="text-muted"> · ${esc(item.cuenta || '')} ${esc(item.nombre_cuenta || '')}</span>
+            <span class="fw-bold" style="font-variant-numeric: tabular-nums;"> · ${esc(saldo)}</span>
+        </span>
+    `);
+}
+
+function nvPintarResumenExtracto() {
+    const $res = $('#nvExtractoResumen');
+    if (!nvExtractoSeleccionado) {
+        $res.hide().empty();
+        return;
+    }
+
+    const it = nvExtractoSeleccionado;
+    const saldo = Number(it.saldo || 0).toLocaleString('es-CO', {
+        style: 'currency', currency: 'COP', maximumFractionDigits: 0
+    });
+
+    $res
+        .show()
+        .html(`
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div>
+                    <div class="fw-semibold" style="font-size:12px;">
+                        Doc. ${esc(it.documento_referencia)}
+                    </div>
+                    <div class="small text-muted">
+                        ${esc(it.cuenta || '')} ${esc(it.nombre_cuenta || '')}
+                        ${it.fecha_manual ? ' · ' + esc(String(it.fecha_manual).slice(0, 10)) : ''}
+                    </div>
+                </div>
+                <div class="text-end">
+                    <div class="small text-muted">Saldo pendiente</div>
+                    <div class="fw-bold" style="font-size:14px; font-variant-numeric: tabular-nums;">${esc(saldo)}</div>
+                </div>
+            </div>
+        `);
+}
+
+// ============================================================
+// Empleados (Select2)
+// ============================================================
+function nvFormatEmpleado(item) {
+    if (item.loading) return item.text;
+    if (!item.id) return item.text;
+
+    const urlLogo = nvUrlLogo(item.logo_nit);
+
+    return $(`
+        <div class="row g-0 align-items-center">
+            <div class="col-2 d-flex justify-content-center align-items-center">
+                <img src="${esc(urlLogo)}"
+                     style="width:36px;height:36px;object-fit:cover;border-radius:50%;"
+                     onerror="this.onerror=null;this.src='/img/sin_imagen.png';" />
+            </div>
+            <div class="col-10">
+                <div class="fw-semibold" style="font-size:12px;">${esc(item.text)}</div>
+                <div class="small text-muted">${esc(item.numero_documento || '')}</div>
+            </div>
+        </div>
+    `);
+}
+
+function nvFormatEmpleadoSeleccion(item) {
+    if (!item.id) return item.text || '';
+    return item.text || item.id;
 }
 
 // ============================================================
@@ -782,14 +954,18 @@ function bindEventosNovedades() {
         });
 
     $(document).on('change.nvGeneral', '#id_empleado_novedades_generales', function () {
-        if ($('#div-id_extracto_novedades_generales').is(':visible')) nvCargarExtractos();
+        if ($('#div-id_extracto_novedades_generales').is(':visible')) {
+            $('#id_extracto_novedades_generales').val(null).trigger('change');
+            nvCargarExtractos();
+        }
     });
 
     $(document).on('change.nvGeneral', '#id_concepto_novedades_generales', function () {
         if ($(this).val()) return;
         nvTipo = null;
         nvPeticion++;
-        $('#nvRangos, #nvExtractos').empty();
+        $('#nvRangos').empty();
+        nvLimpiarExtractoSelect();
         $('#nvAviso, #div-id_extracto_novedades_generales').hide();
     });
 
