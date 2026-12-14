@@ -477,16 +477,62 @@ class CausarProvicionadaController extends Controller
             $tipoCuenta = $this->getTipoCuentaEmpleado($contrato->tipo_empleado);
             $periodos = $this->getPeriodosPagoEmpleado($empleado->id_empleado, $fecha);
             $bases = $this->calcularBasesPrestacionesSociales($periodos);
-            $datosInteresesCesantias = 0;
 
-            $provisionesEmpleado = [
-                $this->crearProvision('PRIMA', $empleado, $contrato, $configuraciones['prima'], $tipoCuenta, $bases['base_prima'], null, null, $redondeo),
-                $this->crearProvision('VACACIONES', $empleado, $contrato, $configuraciones['vacaciones'], $tipoCuenta, $bases['base_vacacion'], null, null, $redondeo),
-                $datosInteresesCesantias = $this->crearProvision('CESANTIAS', $empleado, $contrato, $configuraciones['cesantias'], $tipoCuenta, $bases['base_cesantia'], $contrato->fondo_cesantias->descripcion ?? '', null, $redondeo),
-                $this->crearProvision('INTERESES SOBRE CESANTIAS', $empleado, $contrato, $configuraciones['intereses_cesantias'], $tipoCuenta, $bases['base_interes_cesantia'], null, $datosInteresesCesantias, $redondeo),
-            ];
+            // Cesantías primero, porque los intereses dependen de su provisión
+            $cesantiaProvision = $this->crearProvision(
+                'CESANTIAS',
+                $empleado,
+                $contrato,
+                $configuraciones['cesantias'] ?? null,
+                $tipoCuenta,
+                $bases['base_cesantia'],
+                $contrato->fondo_cesantias->descripcion ?? '',
+                null,
+                $redondeo
+            );
 
-            $provisiones = array_merge($provisiones, $provisionesEmpleado);
+            $interesesProvision = $this->crearProvision(
+                'INTERESES SOBRE CESANTIAS',
+                $empleado,
+                $contrato,
+                $configuraciones['intereses_cesantias'] ?? null,
+                $tipoCuenta,
+                $bases['base_interes_cesantia'],
+                null,
+                $cesantiaProvision,
+                $redondeo
+            );
+
+            $vacacionesProvision = $this->crearProvision(
+                'VACACIONES',
+                $empleado,
+                $contrato,
+                $configuraciones['vacaciones'] ?? null,
+                $tipoCuenta,
+                $bases['base_vacacion'],
+                null,
+                null,
+                $redondeo
+            );
+
+            $primaProvision = $this->crearProvision(
+                'PRIMA',
+                $empleado,
+                $contrato,
+                $configuraciones['prima'] ?? null,
+                $tipoCuenta,
+                $bases['base_prima'],
+                null,
+                null,
+                $redondeo
+            );
+
+            // Solo agregar las que no sean null
+            foreach ([$primaProvision, $vacacionesProvision, $cesantiaProvision, $interesesProvision] as $prov) {
+                if ($prov) {
+                    $provisiones[] = $prov;
+                }
+            }
         }
 
         return $provisiones;
@@ -512,14 +558,42 @@ class CausarProvicionadaController extends Controller
                 $salarioMinimo,
                 $noExoneradoDeParafiscales
             );
-            
-            $provisionesEmpleado = [
-                $this->crearProvision('ARL', $empleado, $contrato, $configuraciones['arl'], $tipoCuenta, $bases['base_arl'], $contrato->fondo_arl->descripcion ?? ''),
-                $this->crearProvision('SALUD', $empleado, $contrato, $configuraciones['salud'], $tipoCuenta, $bases['base_salud'], $contrato->fondo_salud->descripcion ?? ''),
-                $this->crearProvision('PENSIÓN', $empleado, $contrato, $configuraciones['pension'], $tipoCuenta, $bases['base_pension'], $contrato->fondo_pension->descripcion ?? ''),
-            ];
 
-            $provisiones = array_merge($provisiones, $provisionesEmpleado);
+            $arlProvision = $this->crearProvision(
+                'ARL',
+                $empleado,
+                $contrato,
+                $configuraciones['arl'] ?? null,
+                $tipoCuenta,
+                $bases['base_arl'],
+                $contrato->fondo_arl->descripcion ?? ''
+            );
+
+            $saludProvision = $this->crearProvision(
+                'SALUD',
+                $empleado,
+                $contrato,
+                $configuraciones['salud'] ?? null,
+                $tipoCuenta,
+                $bases['base_salud'],
+                $contrato->fondo_salud->descripcion ?? ''
+            );
+
+            $pensionProvision = $this->crearProvision(
+                'PENSIÓN',
+                $empleado,
+                $contrato,
+                $configuraciones['pension'] ?? null,
+                $tipoCuenta,
+                $bases['base_pension'],
+                $contrato->fondo_pension->descripcion ?? ''
+            );
+
+            foreach ([$arlProvision, $saludProvision, $pensionProvision] as $prov) {
+                if ($prov) {
+                    $provisiones[] = $prov;
+                }
+            }
         }
 
         return $provisiones;
@@ -546,13 +620,41 @@ class CausarProvicionadaController extends Controller
                 $noExoneradoDeParafiscales
             );
 
-            $provisionesEmpleado = [
-                $this->crearProvision('ICBF', $empleado, $contrato, $configuraciones['icbf'], $tipoCuenta, $bases['base_icbf'], ''),
-                $this->crearProvision('SENA', $empleado, $contrato, $configuraciones['sena'], $tipoCuenta, $bases['base_sena'], ''),
-                $this->crearProvision('CAJA COMPENSACION', $empleado, $contrato, $configuraciones['caja_compensacion'], $tipoCuenta, $bases['base_caja_compensacion'], $contrato->fondo_caja_compensacion->descripcion ?? ''),
-            ];
+            $icbfProvision = $this->crearProvision(
+                'ICBF',
+                $empleado,
+                $contrato,
+                $configuraciones['icbf'] ?? null,
+                $tipoCuenta,
+                $bases['base_icbf'],
+                ''
+            );
 
-            $provisiones = array_merge($provisiones, $provisionesEmpleado);
+            $senaProvision = $this->crearProvision(
+                'SENA',
+                $empleado,
+                $contrato,
+                $configuraciones['sena'] ?? null,
+                $tipoCuenta,
+                $bases['base_sena'],
+                ''
+            );
+
+            $cajaProvision = $this->crearProvision(
+                'CAJA COMPENSACION',
+                $empleado,
+                $contrato,
+                $configuraciones['caja_compensacion'] ?? null,
+                $tipoCuenta,
+                $bases['base_caja_compensacion'],
+                $contrato->fondo_caja_compensacion->descripcion ?? ''
+            );
+
+            foreach ([$icbfProvision, $senaProvision, $cajaProvision] as $prov) {
+                if ($prov) {
+                    $provisiones[] = $prov;
+                }
+            }
         }
 
         return $provisiones;
@@ -686,18 +788,25 @@ class CausarProvicionadaController extends Controller
         $datosInteresesCesantias = null,
         $redondeo = null
     ) {
+        if (!$config) {
+            return null;
+        }
+
         $salarioIntegral = $contrato->tipo_salario == NomContratos::TIPO_SALARIO_INTEGRAL;
         $porcentaje = $config?->porcentaje;
-        
+
         if ($concepto == 'ARL') {
             $porcentaje = $contrato->porcentaje_arl;
         }
 
         if ($concepto == 'INTERESES SOBRE CESANTIAS') {
-            $base = $datosInteresesCesantias['provision'];
+            $base = is_array($datosInteresesCesantias) && isset($datosInteresesCesantias['provision'])
+                ? $datosInteresesCesantias['provision']
+                : 0;
         }
 
         $provision = $salarioIntegral ? 0 : $base * ($porcentaje / 100);
+
         return [
             'id_administradora' => $config->id,
             'id_empleado' => $empleado->id_empleado,
