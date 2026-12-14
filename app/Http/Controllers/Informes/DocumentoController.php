@@ -280,31 +280,31 @@ class DocumentoController extends Controller
     public function showGeneralPdf(Request $request, $id_comprobante, $consecutivo, $fecha_manual)
     {
         $comprobante = Comprobantes::where('id', $id_comprobante)->first();
-        
+
         if (!$comprobante) {
             logger()->critical("Error showGeneralPdf: el comprobante id: {$id_comprobante} no existe; consecutivo: {$consecutivo}");
             return response()->json([
-                'success'=>	false,
-                'data' => [],
-                'message'=> "El comprobante: {$id_comprobante} no existe"
+                'success' => false,
+                'data'    => [],
+                'message' => "El comprobante: {$id_comprobante} no existe"
             ]);
         }
 
         $documento = DocumentosGeneral::with('comprobante')
             ->where('id_comprobante', $id_comprobante)
-            ->where('fecha_manual', 'LIKE', $fecha_manual.'%')
+            ->where('fecha_manual', 'LIKE', $fecha_manual . '%')
             ->where('consecutivo', $consecutivo)
             ->first();
 
         if (!$documento) {
             logger()->critical("Error showGeneralPdf: el documento no tiene cabezas para imprimir;");
             return response()->json([
-                'success'=>	false,
-                'data' => [],
-                'message'=> "El documento: no tiene cabezas para imprimir"
+                'success' => false,
+                'data'    => [],
+                'message' => "El documento: no tiene cabezas para imprimir"
             ]);
         }
-        
+
         $empresa = Empresa::where('token_db', $request->user()['has_empresa'])->first();
         $claveUrl = $this->generarClavePDF($empresa->id, $id_comprobante, $consecutivo, $fecha_manual);
 
@@ -316,16 +316,16 @@ class DocumentoController extends Controller
                     ->showPdf();
             }
         }
+
         if ($comprobante->tipo_comprobante == Comprobantes::TIPO_VENTAS) {
-            $venta = FacVentas::where('id', $documento->relation_id)->first();;
+            $venta = FacVentas::where('id', $documento->relation_id)->first();
             if ($venta) {
-                // $data = (new VentasPdf($empresa, $venta))->buildPdf()->getData();
-                // return view('pdf.facturacion.ventas', $data);
                 return (new VentasPdf($empresa, $venta, $claveUrl))
                     ->buildPdf()
                     ->showPdf();
             }
         }
+
         if ($comprobante->tipo_comprobante == Comprobantes::TIPO_COMPRAS) {
             $compra = FacCompras::with('comprobante')
                 ->where('id_comprobante', $id_comprobante)
@@ -334,12 +334,12 @@ class DocumentoController extends Controller
                 ->first();
 
             if ($compra) {
-                return (new ComprasPdf($empresa, $compra))
+                return (new ComprasPdf($empresa, $compra, $claveUrl))
                     ->buildPdf()
                     ->showPdf();
             }
         }
-        
+
         if ($comprobante->tipo_comprobante == Comprobantes::TIPO_GASTOS) {
             $gasto = ConGastos::where('id', $documento->relation_id)->first();
             if ($gasto) {
@@ -357,21 +357,59 @@ class DocumentoController extends Controller
                     ->showPdf();
             }
         }
-        
-        $facDocumento = FacDocumentos::where('id', $documento->relation_id)->first();
 
-        if (!$facDocumento) {
-            return response()->json([
-                'success'=>	false,
-                'data' => [],
-                'message'=> 'La factura no existe'
-            ]);
+        if ($comprobante->tipo_comprobante == Comprobantes::TIPO_OTROS) {
+            $venta = FacVentas::where('id', $documento->relation_id)->first();
+            if ($venta) {
+                return (new VentasPdf($empresa, $venta, $claveUrl))
+                    ->buildPdf()
+                    ->showPdf();
+            }
         }
 
-        if ($comprobante->tipo_comprobante == Comprobantes::TIPO_OTROS && count($facDocumento->documentos)) {
+        // Nómina: relación polimórfica relation_type == 9
+        if ($documento->relation_type == 9) {
+            $periodo = NomPeriodoPagos::with([
+                'empleado', 'detalles.concepto', 'contrato', 'documentos'
+            ])->find($documento->relation_id);
+
+            if (!$periodo) {
+                return response()->json([
+                    'success' => false,
+                    'data'    => [],
+                    'message' => 'La factura nomina no existe'
+                ]);
+            }
+
+            $documentoNomina = $periodo->documentos->firstWhere('concepto', 'NÓMINA GENERADA POR EL SISTEMA');
+
+            if (!$documentoNomina) {
+                return response()->json([
+                    'success' => false,
+                    'data'    => [],
+                    'message' => 'La factura no nomina no tiene documentos'
+                ]);
+            }
+
+            return (new NominaPdf($empresa, $periodo, $claveUrl))
+                ->buildPdf()
+                ->showPdf();
+        }
+
+        $facDocumento = FacDocumentos::where('id', $documento->relation_id)->first();
+
+        if ($comprobante->tipo_comprobante == Comprobantes::TIPO_OTROS && $facDocumento && count($facDocumento->documentos)) {
             return (new DocumentosPdf($empresa, $facDocumento, 'pdf.facturacion.documentos_otros'))
                 ->buildPdf()
                 ->showPdf();
+        }
+
+        if (!$facDocumento) {
+            return response()->json([
+                'success' => false,
+                'data'    => [],
+                'message' => 'La factura no existe'
+            ]);
         }
 
         if (count($facDocumento->documentos)) {
@@ -381,9 +419,9 @@ class DocumentoController extends Controller
         }
 
         return response()->json([
-            'success'=>	false,
-            'data' => [],
-            'message'=> 'La factura no existe'
+            'success' => false,
+            'data'    => [],
+            'message' => 'La factura no existe'
         ]);
     }
 
