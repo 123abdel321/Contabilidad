@@ -93,9 +93,9 @@
                     <thead>
                         <tr>
                             <th>Concepto</th>
-                            <th class="text-end">Devengado</th>
-                            <th class="text-end">Deducción</th>
-                            <th>Horas</th>
+                            <th class="text-end" style="color: #00ff94 !important;">Devengado</th>
+                            <th class="text-end" style="color: #ff0000 !important;">Deducción</th>
+                            <th style="color: #ff0000 !important;">Horas</th>
                             <th>Días</th>
                             <th>Observación</th>
                             <th>%</th>
