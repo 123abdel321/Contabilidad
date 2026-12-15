@@ -453,7 +453,8 @@ class Extracto
                 "PC.naturaleza_ventas",
                 "PC.naturaleza_cuenta",
                 DB::raw('IFNULL(PC.orden, 0) AS orden'),
-                "PCT.id_tipo_cuenta",
+                // Subquery escalar: un solo id_tipo_cuenta por cuenta (evita duplicar filas)
+                DB::raw('(SELECT MIN(PCT.id_tipo_cuenta) FROM plan_cuentas_tipos PCT WHERE PCT.id_cuenta = DG.id_cuenta) AS id_tipo_cuenta'),
                 DB::raw("SUM(DG.debito) AS debito"),
                 DB::raw("SUM(DG.credito) AS credito"),
                 DB::raw("DATEDIFF('$fecha', DG.fecha_manual) AS dias_cumplidos"),
@@ -471,33 +472,37 @@ class Extracto
             )
             ->leftJoin('nits AS N', 'DG.id_nit', 'N.id')
             ->leftJoin('plan_cuentas AS PC', 'DG.id_cuenta', 'PC.id')
-            ->leftJoin('plan_cuentas_tipos AS PCT', 'DG.id_cuenta', 'PCT.id_cuenta')
             ->leftJoin('centro_costos AS CC', 'DG.id_centro_costos', 'CC.id')
             ->leftJoin('comprobantes AS CO', 'DG.id_comprobante', 'CO.id')
             ->leftJoin('tipos_documentos AS TD', 'N.id_tipo_documento', 'TD.id')
             ->where('anulado', 0)
             ->when(isset($this->id_nit), function ($query) {
-				$query->where('N.id', $this->id_nit);
-			})
+                $query->where('N.id', $this->id_nit);
+            })
             ->when(isset($this->id_cuenta), function ($query) {
-				$query->where('PC.id', $this->id_cuenta);
-			})
+                $query->where('PC.id', $this->id_cuenta);
+            })
             ->when(isset($this->id_tipo_cuenta), function ($query) {
-                if (is_array($this->id_tipo_cuenta)) $query->whereIn('PCT.id_tipo_cuenta', $this->id_tipo_cuenta);
-                else $query->where('PCT.id_tipo_cuenta', $this->id_tipo_cuenta);
-			})
+                $tipos = is_array($this->id_tipo_cuenta) ? $this->id_tipo_cuenta : [$this->id_tipo_cuenta];
+                $query->whereExists(function ($sub) use ($tipos) {
+                    $sub->select(DB::raw(1))
+                        ->from('plan_cuentas_tipos AS PCT')
+                        ->whereColumn('PCT.id_cuenta', 'DG.id_cuenta')
+                        ->whereIn('PCT.id_tipo_cuenta', $tipos);
+                });
+            })
             ->when(isset($this->documento_referencia), function ($query) {
-				$query->where('DG.documento_referencia', $this->documento_referencia);
-			})
+                $query->where('DG.documento_referencia', $this->documento_referencia);
+            })
             ->when(isset($this->fecha), function ($query) {
-				$query->where('DG.fecha_manual', '<=', $this->fecha);
-			})
+                $query->where('DG.fecha_manual', '<=', $this->fecha);
+            })
             ->when(isset($this->documento_referencia), function ($query) {
                 $query->havingRaw("IF(PC.naturaleza_cuenta=0, SUM(DG.debito - DG.credito), SUM(DG.credito - DG.debito)) != 0");
-			})
+            })
             ->when(isset($this->consecutivo), function ($query) {
                 $query->where('DG.consecutivo', $this->consecutivo);
-			})
+            })
             ->groupByRaw('DG.id_cuenta, DG.id_nit, DG.documento_referencia');
 
         return $queryActual;
