@@ -108,17 +108,17 @@ class NovedadesGeneralesController extends Controller
 
         $validator = Validator::make($request->all(), $rules, $this->messages);
 
-		if ($validator->fails()){
+        if ($validator->fails()) {
             return response()->json([
-                "success"=>false,
+                "success" => false,
                 'data' => [],
-                "message"=>$validator->errors()
+                "message" => $validator->errors()
             ], 422);
         }
 
         try {
             DB::connection('sam')->beginTransaction();
-            
+
             $contrato = NomContratos::where('id_empleado', $request->get('id_empleado'))
                 ->with('periodo')
                 ->where('estado', 1)
@@ -128,88 +128,82 @@ class NovedadesGeneralesController extends Controller
                 $validator->errors()->add('id_empleado', 'El empleado no tiene un contrato activo.');
 
                 return response()->json([
-                    "success"=>false,
+                    "success" => false,
                     'data' => [],
-                    "message"=>$validator->errors()
+                    "message" => $validator->errors()
                 ], 422);
             }
-            
+
+            // ===== 1) PRIMERO: calcular el periodo de pago =====
+            $periodoPago = $this->resolverPeriodoPago($request->get("fecha_desde"), $contrato);
+
+            if (!$periodoPago) {
+                $validator->errors()->add('fecha_desde', 'No se pudo determinar un periodo de pago para la fecha indicada.');
+
+                return response()->json([
+                    "success" => false,
+                    'data' => [],
+                    "message" => $validator->errors()
+                ], 422);
+            }
+
+            // ===== 2) DESPUÉS: armar la novedad con el periodo ya resuelto =====
             $concepto = NomConceptos::where('id', $request->get('id_concepto'))->first();
 
             $fechaInicio = $request->get("fecha_desde");
-            $fechaFin = $request->get("fecha_hasta");
-            $horaInicio = $request->get("hora_desde");
-            $horaFin = $request->get("hora_hasta");
+            $fechaFin    = $request->get("fecha_hasta");
+            $horaInicio  = $request->get("hora_desde");
+            $horaFin     = $request->get("hora_hasta");
 
             if ($concepto->concepto_fijo == NomConceptos::CONCEPTO_PRESTAMO) {
-                $fechaFin = null;
+                $fechaFin   = null;
                 $horaInicio = null;
-                $horaFin = null;
+                $horaFin    = null;
+            }
+
+            // Si la observación viene vacía/null, usar el nombre del concepto
+            $observacion = trim((string) $request->get("observacion"));
+            if ($observacion === '') {
+                $observacion = $concepto->nombre;
             }
 
             $dataNovedades = [
-                'id_empleado' => $request->get("id_empleado"),
-                'id_periodo_pago' => null,
-                'id_concepto' => $request->get("id_concepto"),
-                'tipo_unidad' => $concepto->unidad,
-                'unidades' => $request->get("unidades"),
-                'valor' => $request->get("valor"),
-                'porcentaje' => $request->get("porcentaje"),
-                'base' => 0,
+                'id_empleado'          => $request->get("id_empleado"),
+                'id_periodo_pago'      => $periodoPago->id,
+                'id_concepto'          => $request->get("id_concepto"),
+                'tipo_unidad'          => $concepto->unidad,
+                'unidades'             => $request->get("unidades"),
+                'valor'                => $request->get("valor"),
+                'porcentaje'           => $request->get("porcentaje"),
+                'base'                 => 0,
                 'documento_referencia' => $request->get("documento_referencia"),
-                'observacion' => $request->get("observacion"),
-                'fecha_inicio' => $fechaInicio,
-                'fecha_fin' => $fechaFin,
-                'hora_inicio' => $horaInicio,
-                'hora_fin' => $horaFin,
-                'created_by' => $request->user()->id,
-                'updated_by' => $request->user()->id,
+                'observacion'          => $observacion,
+                'fecha_inicio'         => $fechaInicio,
+                'fecha_fin'            => $fechaFin,
+                'hora_inicio'          => $horaInicio,
+                'hora_fin'             => $horaFin,
+                'created_by'           => $request->user()->id,
+                'updated_by'           => $request->user()->id,
             ];
-
-            $periodoPago = null;
-            $fechasPeriodos = $this->periodoPago($request->get("fecha_desde"), $contrato);
-
-            foreach ($fechasPeriodos as $key => $fechaPeriodo) {
-
-                $fechaInicio = Carbon::createFromFormat('Y-m-d', $request->get("fecha_desde"));
-                $fechaFin = Carbon::createFromFormat('Y-m-d', $fechaPeriodo['fecha_fin']);
-
-                if($fechaFin->greaterThanOrEqualTo($fechaInicio)){
-                    $periodoPago = NomPeriodoPagos::firstOrCreate(
-                        [
-                            "id_empleado" => $contrato->id_empleado,
-                            "id_contrato" => $contrato->id,
-                            "fecha_inicio_periodo" => $fechaPeriodo['fecha_inicio'],
-                            "fecha_fin_periodo" => $fechaPeriodo['fecha_fin'],
-                        ],
-                        [
-                            "estado" => NomPeriodoPagos::ESTADO_PENDIENTE,
-                        ]
-                    );
-                    break;
-                }
-            }
-
-            $dataNovedades['id_periodo_pago'] = $periodoPago->id;
 
             $novedadesGenerales = NomNovedadesGenerales::create($dataNovedades);
 
             DB::connection('sam')->commit();
 
             return response()->json([
-                'success'=>	true,
+                'success' => true,
                 'data' => $novedadesGenerales,
-                'message'=> 'Novedad general creada con exito!'
+                'message' => 'Novedad general creada con exito!'
             ]);
 
         } catch (Exception $e) {
             DB::connection('sam')->rollback();
             return response()->json([
-                "success"=>false,
+                "success" => false,
                 'data' => [],
-                "message"=>$e->getMessage()
+                "message" => $e->getMessage()
             ], 422);
-        } 
+        }
     }
 
     public function update (Request $request)
@@ -225,11 +219,11 @@ class NovedadesGeneralesController extends Controller
 
         $validator = Validator::make($request->all(), $rules, $this->messages);
 
-		if ($validator->fails()){
+        if ($validator->fails()) {
             return response()->json([
-                "success"=>false,
+                "success" => false,
                 'data' => [],
-                "message"=>$validator->errors()
+                "message" => $validator->errors()
             ], 422);
         }
 
@@ -240,16 +234,16 @@ class NovedadesGeneralesController extends Controller
                 ->where('id', $request->get('id'))
                 ->first();
 
-            if ($nodedadGeneral->periodo_pago->estado == 2) {
+            if ($nodedadGeneral->periodo_pago?->estado == 2) {
                 $validator->errors()->add('periodo_pago', 'El periodo pago ya se encuentra pagado.');
 
                 return response()->json([
-                    "success"=>false,
+                    "success" => false,
                     'data' => [],
-                    "message"=>$validator->errors()
+                    "message" => $validator->errors()
                 ], 422);
             }
-            
+
             $contrato = NomContratos::where('id_empleado', $request->get('id_empleado'))
                 ->with('periodo')
                 ->where('estado', 1)
@@ -259,115 +253,177 @@ class NovedadesGeneralesController extends Controller
                 $validator->errors()->add('id_empleado', 'El empleado no tiene un contrato activo.');
 
                 return response()->json([
-                    "success"=>false,
+                    "success" => false,
                     'data' => [],
-                    "message"=>$validator->errors()
+                    "message" => $validator->errors()
                 ], 422);
             }
-            
+
+            // ===== 1) PRIMERO: calcular el periodo de pago =====
+            $periodoPago = $this->resolverPeriodoPago($request->get("fecha_desde"), $contrato);
+
+            if (!$periodoPago) {
+                $validator->errors()->add('fecha_desde', 'No se pudo determinar un periodo de pago para la fecha indicada.');
+
+                return response()->json([
+                    "success" => false,
+                    'data' => [],
+                    "message" => $validator->errors()
+                ], 422);
+            }
+
+            // ===== 2) DESPUÉS: actualizar la novedad con el periodo ya resuelto =====
             $concepto = NomConceptos::where('id', $request->get('id_concepto'))->first();
 
-            $periodoPago = null;
-            $fechasPeriodos = $this->periodoPago($request->get("fecha_desde"), $contrato);
+            $fechaInicio = $request->get("fecha_desde");
+            $fechaFin    = $request->get("fecha_hasta");
+            $horaInicio  = $request->get("hora_desde");
+            $horaFin     = $request->get("hora_hasta");
 
-            foreach ($fechasPeriodos as $key => $fechaPeriodo) {
+            if ($concepto->concepto_fijo == NomConceptos::CONCEPTO_PRESTAMO) {
+                $fechaFin   = null;
+                $horaInicio = null;
+                $horaFin    = null;
+            }
 
-                $fechaInicio = Carbon::createFromFormat('Y-m-d', $request->get("fecha_desde"));
-                $fechaFin = Carbon::createFromFormat('Y-m-d', $fechaPeriodo['fecha_fin']);
-
-                if($fechaFin->greaterThanOrEqualTo($fechaInicio)){
-                    $periodoPago = NomPeriodoPagos::firstOrCreate(
-                        [
-                            "id_empleado" => $contrato->id_empleado,
-                            "id_contrato" => $contrato->id,
-                            "fecha_inicio_periodo" => $fechaPeriodo['fecha_inicio'],
-                            "fecha_fin_periodo" => $fechaPeriodo['fecha_fin'],
-                        ],
-                        [
-                            "estado" => NomPeriodoPagos::ESTADO_PENDIENTE,
-                        ]
-                    );
-                    break;
-                }
+            // Si la observación viene vacía/null, usar el nombre del concepto
+            $observacion = trim((string) $request->get("observacion"));
+            if ($observacion === '') {
+                $observacion = $concepto->nombre;
             }
 
             $novedadesGenerales = NomNovedadesGenerales::where('id', $request->get("id"))
                 ->update([
-                    'id_empleado' => $request->get("id_empleado"),
-                    'id_periodo_pago' => $periodoPago->id,
-                    'id_concepto' => $request->get("id_concepto"),
-                    'tipo_unidad' => $concepto->unidad,
-                    'unidades' => $request->get("unidades"),
-                    'valor' => $request->get("valor"),
-                    'porcentaje' => $request->get("porcentaje"),
-                    'base' => 0,
+                    'id_empleado'          => $request->get("id_empleado"),
+                    'id_periodo_pago'      => $periodoPago->id,
+                    'id_concepto'          => $request->get("id_concepto"),
+                    'tipo_unidad'          => $concepto->unidad,
+                    'unidades'             => $request->get("unidades"),
+                    'valor'                => $request->get("valor"),
+                    'porcentaje'           => $request->get("porcentaje"),
+                    'base'                 => 0,
                     'documento_referencia' => $request->get("documento_referencia"),
-                    'observacion' => $request->get("observacion"),
-                    'fecha_inicio' => $request->get("fecha_desde"),
-                    'fecha_fin' => $request->get("fecha_hasta"),
-                    'hora_inicio' => $request->get("hora_desde"),
-                    'hora_fin' => $request->get("hora_hasta"),
-                    'created_by' => $request->user()->id,
-                    'updated_by' => $request->user()->id,
+                    'observacion'          => $observacion,
+                    'fecha_inicio'         => $fechaInicio,
+                    'fecha_fin'            => $fechaFin,
+                    'hora_inicio'          => $horaInicio,
+                    'hora_fin'             => $horaFin,
+                    'created_by'           => $nodedadGeneral->created_by,
+                    'updated_by'           => $request->user()->id,
                 ]);
 
             DB::connection('sam')->commit();
 
             return response()->json([
-                'success'=>	true,
+                'success' => true,
                 'data' => $novedadesGenerales,
-                'message'=> 'Novedade generale actualizada con exito!'
+                'message' => 'Novedad general actualizada con exito!'
             ]);
 
         } catch (Exception $e) {
             DB::connection('sam')->rollback();
             return response()->json([
-                "success"=>false,
+                "success" => false,
                 'data' => [],
-                "message"=>$e->getMessage()
+                "message" => $e->getMessage()
             ], 422);
-        } 
+        }
     }
 
     public function delete (Request $request)
     {
         try {
-
             $nodedadGeneral = NomNovedadesGenerales::with('periodo_pago')
                 ->where('id', $request->get('id'))
                 ->first();
-            
-            if ($nodedadGeneral->periodo_pago?->estado == 2) {
-                $validator->errors()->add('periodo_pago', 'El periodo pago ya se encuentra pagado.');
 
+            if (!$nodedadGeneral) {
                 return response()->json([
-                    "success"=>false,
+                    "success" => false,
                     'data' => [],
-                    "message"=>$validator->errors()
+                    "message" => 'La novedad general no existe.'
+                ], 422);
+            }
+
+            if ($nodedadGeneral->periodo_pago?->estado == 2) {
+                return response()->json([
+                    "success" => false,
+                    'data' => [],
+                    "message" => ['periodo_pago' => ['El periodo pago ya se encuentra pagado.']]
                 ], 422);
             }
 
             $nodedadGeneral->delete();
 
             return response()->json([
-                'success'=>	true,
+                'success' => true,
                 'data' => '',
-                'message'=> 'Novedad general eliminada con exito!'
+                'message' => 'Novedad general eliminada con exito!'
             ]);
-            
+
         } catch (Exception $e) {
             DB::connection('sam')->rollback();
             return response()->json([
-                "success"=>false,
+                "success" => false,
                 'data' => [],
-                "message"=>$e->getMessage()
+                "message" => $e->getMessage()
             ], 422);
         }
+    }
+
+    /**
+     * Dada una fecha y un contrato, devuelve el NomPeriodoPagos correspondiente
+     * (lo crea si no existe). Devuelve null si no hay periodo válido o el
+     * contrato no estaba vigente en ese rango.
+     */
+    protected function resolverPeriodoPago($fechaDesde, $contrato)
+    {
+        $fechasPeriodos = $this->periodoPago($fechaDesde, $contrato);
+        $fechaInicio = Carbon::createFromFormat('Y-m-d', $fechaDesde);
+
+        foreach ($fechasPeriodos as $fechaPeriodo) {
+            $fechaFin = Carbon::createFromFormat('Y-m-d', $fechaPeriodo['fecha_fin']);
+
+            if (!$fechaFin->greaterThanOrEqualTo($fechaInicio)) {
+                continue;
+            }
+
+            // Validar vigencia del contrato (misma lógica que CalcularPeriodo::calcularNominas)
+            $inicioPeriodo  = Carbon::parse($fechaPeriodo['fecha_inicio']);
+            $finPeriodo     = Carbon::parse($fechaPeriodo['fecha_fin']);
+            $inicioContrato = Carbon::parse($contrato->fecha_inicio_contrato);
+            $finContrato    = $contrato->fecha_fin_contrato
+                ? Carbon::parse($contrato->fecha_fin_contrato)
+                : null;
+
+            $vigente = $inicioContrato->between($inicioPeriodo, $finPeriodo, true)
+                || ($finContrato && $finContrato->between($inicioPeriodo, $finPeriodo, true))
+                || ($inicioContrato <= $inicioPeriodo && (!$finContrato || $finContrato >= $finPeriodo));
+
+            if (!$vigente) {
+                continue;
+            }
+
+            return NomPeriodoPagos::firstOrCreate(
+                [
+                    "id_empleado"          => $contrato->id_empleado,
+                    "id_contrato"          => $contrato->id,
+                    "fecha_inicio_periodo" => $fechaPeriodo['fecha_inicio'],
+                    "fecha_fin_periodo"    => $fechaPeriodo['fecha_fin'],
+                ],
+                [
+                    "estado" => NomPeriodoPagos::ESTADO_PENDIENTE,
+                ]
+            );
+        }
+
+        return null;
     }
 
     protected function periodoPago ($fecha, $contrato)
     {
         $periodo = $contrato->periodo;
+        $fechasPeriodos = [];
 
         if ($periodo->tipo_dia_pago == NomPeriodos::TIPO_DIA_PAGO_ORDINAL) {
             $periodoDiasOrdinales = str_replace(' ', '', $periodo->periodo_dias_ordinales);
@@ -381,5 +437,4 @@ class NovedadesGeneralesController extends Controller
 
         return $fechasPeriodos;
     }
-
 }

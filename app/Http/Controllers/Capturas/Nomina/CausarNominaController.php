@@ -8,14 +8,15 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
-use App\Helpers\Printers\NominaPdf;
-use App\Helpers\Eco\SendEcoWhatsApp;
+
 use App\Http\Controllers\Controller;
-use App\Helpers\Nomina\CalcularPeriodo;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Pagination\LengthAwarePaginator;
 //HELPER
 use App\Helpers\Documento;
+use App\Helpers\Printers\NominaPdf;
+use App\Helpers\Eco\SendEcoWhatsApp;
+use App\Helpers\Nomina\CalcularPeriodo;
 //TRAITS
 use App\Http\Controllers\Traits\BegConsecutiveTrait;
 use App\Http\Controllers\Traits\BegDocumentHelpersTrait;
