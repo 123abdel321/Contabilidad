@@ -147,6 +147,21 @@ class NovedadesGeneralesController extends Controller
                 ], 422);
             }
 
+            // Si el periodo ya está causado/pagado, no se puede crear la novedad
+            if ($periodoPago->estado !== NomPeriodoPagos::ESTADO_PENDIENTE) {
+                DB::connection('sam')->rollback();
+                return response()->json([
+                    "success" => false,
+                    'data' => [],
+                    "message" => ['periodo_pago' => [$this->mensajePeriodosBloqueados([[
+                        'id'       => $periodoPago->id,
+                        'empleado' => optional($periodoPago->empleado)->nombre_completo ?? 'Empleado',
+                        'estado'   => $periodoPago->estado,
+                        'fechas'   => "{$periodoPago->fecha_inicio_periodo} - {$periodoPago->fecha_fin_periodo}",
+                    ]])]]
+                ], 422);
+            }
+
             // ===== 2) DESPUÉS: armar la novedad con el periodo ya resuelto =====
             $concepto = NomConceptos::where('id', $request->get('id_concepto'))->first();
 
@@ -187,6 +202,18 @@ class NovedadesGeneralesController extends Controller
             ];
 
             $novedadesGenerales = NomNovedadesGenerales::create($dataNovedades);
+
+            // ===== 3) Recalcular la nómina del periodo afectado =====
+            $result = $this->recalcularNominaPeriodo($periodoPago, $fechaInicio);
+
+            if (!empty($result['bloqueados'])) {
+                DB::connection('sam')->rollback();
+                return response()->json([
+                    "success" => false,
+                    'data' => [],
+                    "message" => ['periodo_pago' => [$this->mensajePeriodosBloqueados($result['bloqueados'])]]
+                ], 422);
+            }
 
             DB::connection('sam')->commit();
 
@@ -230,17 +257,26 @@ class NovedadesGeneralesController extends Controller
         try {
             DB::connection('sam')->beginTransaction();
 
-            $nodedadGeneral = NomNovedadesGenerales::with('periodo_pago')
+            $nodedadGeneral = NomNovedadesGenerales::with(['periodo_pago.empleado'])
                 ->where('id', $request->get('id'))
                 ->first();
 
-            if ($nodedadGeneral->periodo_pago?->estado == 2) {
-                $validator->errors()->add('periodo_pago', 'El periodo pago ya se encuentra pagado.');
-
+            if (!$nodedadGeneral) {
+                DB::connection('sam')->rollback();
                 return response()->json([
                     "success" => false,
                     'data' => [],
-                    "message" => $validator->errors()
+                    "message" => 'La novedad general no existe.'
+                ], 422);
+            }
+
+            // Si el periodo anterior ya está pagado, no se puede editar
+            if ($nodedadGeneral->periodo_pago?->estado == 2) {
+                DB::connection('sam')->rollback();
+                return response()->json([
+                    "success" => false,
+                    'data' => [],
+                    "message" => ['periodo_pago' => ['El periodo pago ya se encuentra pagado.']]
                 ], 422);
             }
 
@@ -259,7 +295,7 @@ class NovedadesGeneralesController extends Controller
                 ], 422);
             }
 
-            // ===== 1) PRIMERO: calcular el periodo de pago =====
+            // ===== 1) PRIMERO: calcular el periodo de pago (nuevo) =====
             $periodoPago = $this->resolverPeriodoPago($request->get("fecha_desde"), $contrato);
 
             if (!$periodoPago) {
@@ -269,6 +305,21 @@ class NovedadesGeneralesController extends Controller
                     "success" => false,
                     'data' => [],
                     "message" => $validator->errors()
+                ], 422);
+            }
+
+            // Si el periodo nuevo está causado/pagado, no se puede editar
+            if ($periodoPago->estado !== NomPeriodoPagos::ESTADO_PENDIENTE) {
+                DB::connection('sam')->rollback();
+                return response()->json([
+                    "success" => false,
+                    'data' => [],
+                    "message" => ['periodo_pago' => [$this->mensajePeriodosBloqueados([[
+                        'id'       => $periodoPago->id,
+                        'empleado' => optional($periodoPago->empleado)->nombre_completo ?? 'Empleado',
+                        'estado'   => $periodoPago->estado,
+                        'fechas'   => "{$periodoPago->fecha_inicio_periodo} - {$periodoPago->fecha_fin_periodo}",
+                    ]])]]
                 ], 422);
             }
 
@@ -292,6 +343,9 @@ class NovedadesGeneralesController extends Controller
                 $observacion = $concepto->nombre;
             }
 
+            // Guardar el periodo anterior ANTES de actualizar
+            $periodoAnterior = $nodedadGeneral->periodo_pago;
+
             $novedadesGenerales = NomNovedadesGenerales::where('id', $request->get("id"))
                 ->update([
                     'id_empleado'          => $request->get("id_empleado"),
@@ -311,6 +365,27 @@ class NovedadesGeneralesController extends Controller
                     'created_by'           => $nodedadGeneral->created_by,
                     'updated_by'           => $request->user()->id,
                 ]);
+
+            // ===== 3) Recalcular los periodos afectados =====
+            // - Si cambió de periodo: recalcular el anterior (para quitar la novedad) y el nuevo (para agregarla)
+            // - Si es el mismo periodo: recalcular una sola vez
+            $periodosARecalcular = [];
+
+            if ($periodoAnterior && $periodoAnterior->id !== $periodoPago->id) {
+                $periodosARecalcular[] = $periodoAnterior;
+            }
+            $periodosARecalcular[] = $periodoPago;
+
+            $result = $this->recalcularNominaPeriodo($periodosARecalcular, $fechaInicio);
+
+            if (!empty($result['bloqueados'])) {
+                DB::connection('sam')->rollback();
+                return response()->json([
+                    "success" => false,
+                    'data' => [],
+                    "message" => ['periodo_pago' => [$this->mensajePeriodosBloqueados($result['bloqueados'])]]
+                ], 422);
+            }
 
             DB::connection('sam')->commit();
 
@@ -333,11 +408,14 @@ class NovedadesGeneralesController extends Controller
     public function delete (Request $request)
     {
         try {
-            $nodedadGeneral = NomNovedadesGenerales::with('periodo_pago')
+            DB::connection('sam')->beginTransaction();
+
+            $nodedadGeneral = NomNovedadesGenerales::with(['periodo_pago.empleado'])
                 ->where('id', $request->get('id'))
                 ->first();
 
             if (!$nodedadGeneral) {
+                DB::connection('sam')->rollback();
                 return response()->json([
                     "success" => false,
                     'data' => [],
@@ -345,15 +423,40 @@ class NovedadesGeneralesController extends Controller
                 ], 422);
             }
 
-            if ($nodedadGeneral->periodo_pago?->estado == 2) {
+            $periodoPago = $nodedadGeneral->periodo_pago;
+
+            // Si el periodo está causado/pagado, no se puede eliminar
+            if ($periodoPago && $periodoPago->estado !== NomPeriodoPagos::ESTADO_PENDIENTE) {
+                DB::connection('sam')->rollback();
                 return response()->json([
                     "success" => false,
                     'data' => [],
-                    "message" => ['periodo_pago' => ['El periodo pago ya se encuentra pagado.']]
+                    "message" => ['periodo_pago' => [$this->mensajePeriodosBloqueados([[
+                        'id'       => $periodoPago->id,
+                        'empleado' => optional($periodoPago->empleado)->nombre_completo ?? 'Empleado',
+                        'estado'   => $periodoPago->estado,
+                        'fechas'   => "{$periodoPago->fecha_inicio_periodo} - {$periodoPago->fecha_fin_periodo}",
+                    ]])]]
                 ], 422);
             }
 
+            $fechaReferencia = $nodedadGeneral->fecha_inicio;
+
             $nodedadGeneral->delete();
+
+            // ===== Recalcular la nómina del periodo afectado =====
+            $result = $this->recalcularNominaPeriodo($periodoPago, $fechaReferencia);
+
+            if (!empty($result['bloqueados'])) {
+                DB::connection('sam')->rollback();
+                return response()->json([
+                    "success" => false,
+                    'data' => [],
+                    "message" => ['periodo_pago' => [$this->mensajePeriodosBloqueados($result['bloqueados'])]]
+                ], 422);
+            }
+
+            DB::connection('sam')->commit();
 
             return response()->json([
                 'success' => true,
@@ -418,6 +521,67 @@ class NovedadesGeneralesController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Recalcula la nómina de uno o varios periodos.
+     * Devuelve un array con los periodos que NO se pudieron recalcular
+     * (porque están CAUSADOS o PAGADOS). Si el array está vacío, todo se recalculó OK.
+     *
+     * @param  NomPeriodoPagos|array  $periodos
+     * @param  string|null            $fechaReferencia
+     * @return array  ['bloqueados' => [ ['id'=>.., 'empleado'=>.., 'estado'=>.., 'fechas'=>..], ... ]]
+     */
+    protected function recalcularNominaPeriodo($periodos, $fechaReferencia = null)
+    {
+        $periodos = is_array($periodos) ? $periodos : [$periodos];
+        $bloqueados = [];
+
+        foreach ($periodos as $periodoPago) {
+            if (!$periodoPago) continue;
+
+            // Si ya está causado o pagado, no se recalcula y se reporta como bloqueado
+            if ($periodoPago->estado !== NomPeriodoPagos::ESTADO_PENDIENTE) {
+                $bloqueados[] = [
+                    'id'       => $periodoPago->id,
+                    'empleado' => optional($periodoPago->empleado)->nombre_completo ?? 'Empleado',
+                    'estado'   => $periodoPago->estado,
+                    'fechas'   => "{$periodoPago->fecha_inicio_periodo} - {$periodoPago->fecha_fin_periodo}",
+                ];
+                continue;
+            }
+
+            $mes = $fechaReferencia
+                ? Carbon::parse($fechaReferencia)->format('Y-m')
+                : Carbon::parse($periodoPago->fecha_inicio_periodo)->format('Y-m');
+
+            (new CalcularPeriodo())->calcularNominas(
+                fechaPeriodo: $mes,
+                idsPeriodos: [$periodoPago->id]
+            );
+        }
+
+        return ['bloqueados' => $bloqueados];
+    }
+
+    /**
+     * Formatea los periodos bloqueados en un mensaje legible para el usuario.
+     */
+    protected function mensajePeriodosBloqueados(array $bloqueados)
+    {
+        $estados = [
+            NomPeriodoPagos::ESTADO_PENDIENTE => 'Pendiente',
+            NomPeriodoPagos::ESTADO_CAUSADO   => 'Causado',
+            NomPeriodoPagos::ESTADO_PAGADO    => 'Pagado',
+        ];
+
+        $partes = [];
+        foreach ($bloqueados as $b) {
+            $estado = $estados[$b['estado']] ?? 'Desconocido';
+            $partes[] = "{$b['empleado']} ({$b['fechas']}): {$estado}";
+        }
+
+        return 'No se puede modificar la novedad porque los siguientes periodos ya están causados/pagados: ' . implode('; ', $partes);
     }
 
     protected function periodoPago ($fecha, $contrato)
