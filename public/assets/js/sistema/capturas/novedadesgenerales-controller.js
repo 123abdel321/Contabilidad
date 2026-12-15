@@ -563,6 +563,39 @@ function nvCargarExtractos(documentoPreseleccionado = null) {
     }
 }
 
+function nvTraerExtractoPorId(documentoRef) {
+    const idNit = $('#id_empleado_novedades_generales').val();
+    if (!idNit || !documentoRef) return;
+
+    $.ajax({
+        url: 'api/extracto',
+        method: 'GET',
+        headers: headers,
+        dataType: 'json',
+        data: {
+            id_tipo_cuenta: [3, 7],
+            id_cuenta: nvConceptoIdCuenta,
+            id_nit: idNit,
+            _type: 'query'
+        }
+    }).done(res => {
+        const items = res.data || [];
+        const match = items.find(it => `${it.id_cuenta}%${it.documento_referencia}` === documentoRef);
+        if (match) {
+            nvExtractoSeleccionado = {
+                id: `${match.id_cuenta}%${match.documento_referencia}`,
+                text: `Documento ${match.documento_referencia}`,
+                documento_referencia: match.documento_referencia,
+                cuenta: match.cuenta,
+                nombre_cuenta: match.nombre_cuenta,
+                fecha_manual: match.fecha_manual,
+                saldo: Number(match.saldo || 0)
+            };
+            nvPintarResumenExtracto();
+        }
+    });
+}
+
 function nvInitExtractoSelect() {
     const $el = $('#id_extracto_novedades_generales');
     if (!$el.length || $el.data('select2')) return; // ya inicializado
