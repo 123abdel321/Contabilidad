@@ -99,7 +99,7 @@ const NV_RANGOS = {
     hrndfs: [['19:00','22:00'], ['22:00','06:00']],
 };
 
-let nvTipo = null, nvConcepto = null, nvPeticion = 0, nvExtractoSeleccionado = null;
+let nvTipo = null, nvConcepto = null, nvPeticion = 0, nvConceptoIdCuenta = null, nvExtractoSeleccionado = null;
 
 const nvEditando = () => !!$('#id_novedades_generales_up').val();
 const nvISO = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
@@ -414,6 +414,7 @@ function mostrarDatosNovedadesGenerales(c) {
 
     nvTipo = c.tipo_concepto;
     nvConcepto = c.id;
+    nvConceptoIdCuenta = c.id_cuenta_administrativos;
 
     const esHora   = NV_HORAS.includes(nvTipo);
     const conFecha = esHora || NV_FECHAS.includes(nvTipo);
@@ -586,6 +587,7 @@ function nvInitExtractoSelect() {
             delay: 250,
             data: (params) => ({
                 id_tipo_cuenta: [3, 7],
+                id_cuenta: nvConceptoIdCuenta,
                 id_nit: $('#id_empleado_novedades_generales').val(),
                 _type: 'query',
                 search: params.term
