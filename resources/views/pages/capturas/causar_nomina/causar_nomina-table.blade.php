@@ -30,6 +30,11 @@
                     <i style="position: absolute; color: white; font-size: 15px; margin-left: -65px; margin-top: 1px;" class="fas fa-spinner fa-spin"></i>
                 </button>
 
+                <button type="button" class="btn btn-primary btn-sm btn-bg-gold badge btn-light" style="vertical-align: middle; height: 30px; float: inline-end;" id="reloadCausarNomina">
+                    <i id="reloadCausarNominaIconLoading" class="fa fa-refresh fa-spin" style="font-size: 16px; color: #2d3257; display: none;"></i>
+                    <i id="reloadCausarNominaIconNormal" class="fas fa-sync-alt" style="font-size: 17px;"></i>&nbsp;
+                </button>
+
                 <!-- Botón de Causar Nómina -->
                 <button type="button" class="btn btn-success btn-sm btn-bg-excel" id="causarNominaBtn" style="float: inline-end;">
                     <i class="fa-solid fa-file-invoice" style="font-size: 15px;"></i>&nbsp;

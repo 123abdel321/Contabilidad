@@ -2091,6 +2091,18 @@ $(document).on('click', '#causarParafiscales', function () {
     });
 });
 
+$(document).on('click', '#reloadCausarNomina', function() {
+    $("#reloadCausarNominaIconNormal").hide();
+    $("#reloadCausarNominaIconLoading").show();
+
+    setTimeout(function(){
+        $("#reloadCausarNominaIconNormal").show();
+        $("#reloadCausarNominaIconLoading").hide();
+    },1000);
+
+    causar_nomina_table.ajax.reload();
+});
+
 $("input[data-type='currency']").on({
     keyup: function(event) {
         if (event.keyCode >= 96 && event.keyCode <= 105 || event.keyCode == 110 || event.keyCode == 8 || event.keyCode == 46) {
