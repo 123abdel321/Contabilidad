@@ -2103,6 +2103,25 @@ $(document).on('click', '#reloadCausarNomina', function() {
     causar_nomina_table.ajax.reload();
 });
 
+// ============================================================
+// NUEVA NOVEDAD GENERAL DESDE CAUSAR NÓMINA
+// Abre el modal global y al guardar recarga la tabla de causar
+// ============================================================
+$(document).on('click', '#agregarNovedadCausar', function () {
+    abrirNovedadGeneral({
+        modo: 'create',
+        onSave: () => {
+            // Si existe el botón de recarga, dispáralo (hace spinner + reload)
+            if ($('#reloadCausarNomina').length) {
+                $('#reloadCausarNomina').click();
+            } else if (causar_nomina_table) {
+                // Fallback: si por alguna razón no está el botón, recarga directo
+                causar_nomina_table.ajax.reload();
+            }
+        },
+    });
+});
+
 $("input[data-type='currency']").on({
     keyup: function(event) {
         if (event.keyCode >= 96 && event.keyCode <= 105 || event.keyCode == 110 || event.keyCode == 8 || event.keyCode == 46) {

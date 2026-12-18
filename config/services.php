@@ -36,6 +36,11 @@ return [
     'eco' => [
         'email_token' => env('ECO_EMAIL_TOKEN'),
     ],
+    // API de facturación electrónica Fe2 (habilitación de empresas)
+    'fe2' => [
+        'url' => env('FE2_URL'),                 // ej: https://fe.midominio.com/api/ubl2.1
+        'admin_token' => env('FE2_ADMIN_TOKEN'), // = APIDIAN_ADMIN_TOKEN de Fe2
+    ],
     'wompi' => [
         'public_key'       => env('WOMPI_PUBLIC_KEY'),
         'private_key'      => env('WOMPI_PRIVATE_KEY'),

@@ -30,6 +30,13 @@
                     <i style="position: absolute; color: white; font-size: 15px; margin-left: -65px; margin-top: 1px;" class="fas fa-spinner fa-spin"></i>
                 </button>
 
+                @can('novedades_generales create')
+                    <button type="button" class="btn btn-primary btn-sm btn-bg-gold" id="agregarNovedadCausar" style="float: inline-end; margin-left: 10px;">
+                        <i class="fas fa-bullhorn text-sm" style="font-size: 15px;"></i>&nbsp;
+                        Nueva novedad
+                    </button>
+                @endcan
+
                 <button type="button" class="btn btn-primary btn-sm btn-bg-gold badge btn-light" style="vertical-align: middle; height: 30px; float: inline-end;" id="reloadCausarNomina">
                     <i id="reloadCausarNominaIconLoading" class="fa fa-refresh fa-spin" style="font-size: 16px; color: #2d3257; display: none;"></i>
                     <i id="reloadCausarNominaIconNormal" class="fas fa-sync-alt" style="font-size: 17px;"></i>&nbsp;

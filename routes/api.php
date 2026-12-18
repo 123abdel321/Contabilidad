@@ -77,11 +77,16 @@ use App\Http\Controllers\Sistema\UbicacionController;
 use App\Http\Controllers\Sistema\ArchivosCacheController;
 //CONFIGURACION
 use App\Http\Controllers\Configuracion\EntornoController;
+use App\Http\Controllers\Configuracion\FacturacionElectronicaController;
 use App\Http\Controllers\Configuracion\EmpresaController;
 use App\Http\Controllers\Configuracion\UsuariosController;
 use App\Http\Controllers\Configuracion\ReunionesController;
 use App\Http\Controllers\Configuracion\SuscripcionController;
 use App\Http\Controllers\Configuracion\WompiWebhookController;
+//WEB
+use App\Http\Controllers\Web\WebTokenController;
+use App\Http\Controllers\Web\WebCatalogoController;
+use App\Http\Controllers\Web\WebGestionController;
 
 /*
 |--------------------------------------------------------------------------
@@ -134,7 +139,35 @@ Route::group(['middleware' => ['auth:sanctum']], function() {
     Route::post("empresa","App\Http\Controllers\InstaladorController@createEmpresa");
     
     Route::post("seleccionar-empresa","App\Http\Controllers\ApiController@setEmpresa");
-    
+
+    //CONSTRUCTOR WEB: tokens web por empresa (la empresa va fijada en el token, no en has_empresa)
+    // Límite: los tokens web tienen cupo propio (ver RateLimiter 'api' en RouteServiceProvider)
+    Route::prefix('web')->group(function () {
+        Route::post('token', [WebTokenController::class, 'crear'])->middleware('clientconnection');
+        Route::delete('token', [WebTokenController::class, 'revocar']);
+
+        Route::middleware('webcatalogo')->controller(WebCatalogoController::class)->group(function () {
+            Route::get('productos', 'productos');
+            Route::get('productos/{id}', 'producto')->whereNumber('id');
+            Route::get('familias', 'familias');
+            Route::get('indice', 'indice');
+        });
+        // Gestión del catálogo desde el panel del sitio (token web con habilidad web:gestion)
+        Route::prefix('gestion')->middleware(['webcatalogo', 'webgestion'])->controller(WebGestionController::class)->group(function () {
+            Route::get('permisos', 'permisos');
+            Route::get('bodegas', 'bodegas');
+            Route::get('familias', 'familias');
+            Route::post('familias', 'crearFamilia');
+            Route::put('familias/{id}', 'actualizarFamilia')->whereNumber('id');
+            Route::delete('familias/{id}', 'eliminarFamilia')->whereNumber('id');
+            Route::get('productos', 'productos');
+            Route::get('productos/{id}', 'producto')->whereNumber('id');
+            Route::post('productos', 'crearProducto');
+            Route::put('productos/{id}', 'actualizarProducto')->whereNumber('id');
+            Route::delete('productos/{id}', 'eliminarProducto')->whereNumber('id');
+        });
+    });
+
     Route::controller(EmpresaController::class)->group(function () {
         //CONFIGURACION
         Route::put('empresa', 'updateEmpresa');
@@ -690,11 +723,20 @@ Route::group(['middleware' => ['auth:sanctum']], function() {
         });
         //NOTIFICACIONES
         Route::controller(EcoController::class)->group(function () {
-            Route::post('eco-register', 'register');                     
+            Route::post('eco-register', 'register');
+        });
+        //FACTURACION ELECTRONICA - HABILITACION DIAN (API Fe2)
+        Route::prefix('fe-habilitacion')->controller(FacturacionElectronicaController::class)->group(function () {
+            Route::get('estado', 'estado');
+            Route::post('empresa', 'crearEmpresa');
+            Route::post('certificado', 'certificado');
+            Route::post('enlace', 'enlace');
+            Route::post('automatica', 'automatica');
+            Route::put('dian', 'configurar');
         });
         //ARCHIVOS
         Route::controller(ArchivosCacheController::class)->group(function () {
-            Route::get('archivos', 'getArchivos');                     
+            Route::get('archivos', 'getArchivos');
         });
         
     });

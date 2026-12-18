@@ -7,6 +7,8 @@ use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvi
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\PersonalAccessToken;
+use App\Http\Middleware\WebCatalogo;
 
 class RouteServiceProvider extends ServiceProvider
 {
@@ -26,6 +28,16 @@ class RouteServiceProvider extends ServiceProvider
     public function boot(): void
     {
         RateLimiter::for('api', function (Request $request) {
+            // Constructor web: todas las visitas de un sitio llegan desde el mismo servidor (misma IP)
+            // con el mismo token. Cada token web tiene su propio cupo para no agotar el de otros
+            // sitios ni el del usuario que trabaja en el ERP.
+            if ($request->is('api/web/*') && $request->bearerToken()) {
+                $token = PersonalAccessToken::findToken($request->bearerToken());
+                if (WebCatalogo::esTokenWeb($token)) {
+                    return Limit::perMinute(300)->by('web-token:' . $token->id);
+                }
+            }
+
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
 

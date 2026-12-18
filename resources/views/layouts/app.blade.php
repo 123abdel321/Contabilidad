@@ -346,6 +346,7 @@
 
     <script src="assets/js/sistema/sistema.js?v={{ config('app.version') }}"></script>
     <script src="assets/js/sistema/nitGenerales.js?v={{ config('app.version') }}"></script>
+    <script src="assets/js/sistema/abrirNovedadGeneral.js?v={{ config('app.version') }}"></script>
     <script src="assets/js/sistema/tab-manager.js?v={{ config('app.version') }}"></script>
     <script src="assets/js/sistema/visorAdjuntos.js?v={{ config('app.version') }}"></script>
     <!-- <script src="https://cdn.datatables.net/colreorder/1.7.0/js/dataTables.colReorder.min.js" rel="stylesheet"></script> -->

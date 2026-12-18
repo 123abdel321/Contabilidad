@@ -68,5 +68,7 @@ class Kernel extends HttpKernel
         'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
 		'clientconnection'=>  \App\Http\Middleware\ClientConnection::class,
 		'clientconnectionweb'=>  \App\Http\Middleware\ClientConnectionWeb::class,
+		'webcatalogo'=>  \App\Http\Middleware\WebCatalogo::class,
+		'webgestion'=>  \App\Http\Middleware\WebGestion::class,
     ];
 }

@@ -184,15 +184,53 @@ class ERPAssistantService
     }
 
     /**
-     * Limpia items con content null del historial (bug de OpenAI).
+     * Recorta el historial a los últimos N turnos completos.
+     * Un turno = user + (function_call + function_call_output)* + assistant.
+     */
+    protected function recortarHistorial(array $historial, int $maxTurnos = 6): array
+    {
+        if (empty($historial)) {
+            return $historial;
+        }
+
+        // Encontrar los índices donde empieza cada turno (role = user)
+        $indicesUsuario = [];
+        foreach ($historial as $i => $item) {
+            if (($item['role'] ?? null) === 'user') {
+                $indicesUsuario[] = $i;
+            }
+        }
+
+        // Si hay menos turnos que el máximo, no cortar nada
+        if (count($indicesUsuario) <= $maxTurnos) {
+            return $historial;
+        }
+
+        // Cortar desde el inicio del turno N-maxTurnos
+        $primerIndice = $indicesUsuario[count($indicesUsuario) - $maxTurnos];
+
+        return array_slice($historial, $primerIndice);
+    }
+
+    /**
+     * Limpia items inválidos y recorta por turnos.
      */
     protected function limpiarHistorial(array $historial): array
     {
-        return array_values(array_filter($historial, function ($item) {
-            if (array_key_exists('content', $item) && $item['content'] === null) {
+        // Quitar assistant con content null (bug de OpenAI)
+        $historial = array_values(array_filter($historial, function ($item) {
+            if (
+                ($item['role'] ?? null) === 'assistant' &&
+                array_key_exists('content', $item) &&
+                $item['content'] === null
+            ) {
                 return false;
             }
             return true;
         }));
+
+        // Recortar a los últimos 6 turnos completos
+        return $this->recortarHistorial($historial, 6);
     }
+
 }

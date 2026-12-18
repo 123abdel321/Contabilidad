@@ -45,6 +45,7 @@ function entornoDestroy() {
     }
     quill = null;
     window.__quillEntorno = null;
+    $comboCiudadFe = null;
 }
 
 function cargarVariablesDeEntorno() {
@@ -562,4 +563,306 @@ $("input[data-type='currency']").on({
     blur: function() {
         formatCurrency($(this), "blur");
     }
+});
+
+/* ============================================================
+   FACTURACION ELECTRONICA - HABILITACION DIAN (API Fe2)
+   ============================================================ */
+var $comboCiudadFe = null;
+
+function feMostrarError(err, titulo) {
+    var json = err.responseJSON || {};
+    var mensaje = json.errors || json.message || 'Error de conexión';
+    agregarToast('error', titulo, arreglarMensajeError(mensaje));
+}
+
+function feBoton(selector, cargando) {
+    var $btn = $(selector);
+    if (cargando) {
+        $btn.data('texto', $btn.html()).prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Procesando');
+    } else {
+        $btn.prop('disabled', false).html($btn.data('texto') || $btn.html());
+    }
+}
+
+function feCargarEstado() {
+    $('#fe-resumen').html('<i class="fas fa-spinner fa-spin"></i> Consultando el estado...');
+
+    $.ajax({
+        url: base_url + 'fe-habilitacion/estado',
+        method: 'GET',
+        headers: headers,
+        dataType: 'json',
+    }).done((res) => {
+        fePintarEstado(res);
+    }).fail((err) => {
+        var json = err.responseJSON || {};
+        $('#fe-resumen').text('No se pudo consultar el estado.');
+        $('#fe-error-texto').text(json.message || 'Error de conexión.');
+        $('#fe-error-fe2').show();
+    });
+}
+
+function fePintarEstado(res) {
+    var fe2 = res.fe2 || {};
+    var pasos = fe2.pasos || {};
+    var produccion = fe2.ambiente === 'produccion';
+    var sinRespuesta = !!(res.conectada && !res.fe2);
+
+    var hoy = new Date();
+    hoy = hoy.getFullYear() + '-' + ('0' + (hoy.getMonth() + 1)).slice(-2) + '-' + ('0' + hoy.getDate()).slice(-2);
+    var vence = fe2.certificado_vence;
+    var vencido = !!(vence && vence < hoy);
+    var fechaVence = vence ? vence.split('-').reverse().join('/') : '';
+
+    var empresa = !!res.conectada;
+    var certificado = !!pasos.certificado && !vencido;
+    var dian = produccion ? !!pasos.software : !!(pasos.software && pasos.test_set_id && pasos.resoluciones);
+
+    // La empresa se registra una sola vez: ya hecha, no hay nada que abrir.
+    fePintarPaso('empresa', empresa, empresa, empresa ? 'Empresa registrada' : 'Con los datos que ya tienes en el sistema');
+    fePintarPaso('certificado', certificado, !empresa, sinRespuesta ? 'Sin verificar'
+        : vencido ? 'Venció el ' + fechaVence + '. Carga uno nuevo'
+        : certificado ? 'Cargado' + (fechaVence ? ', vence el ' + fechaVence : '')
+        : 'Archivo .p12 o .pfx y su contraseña', vencido);
+    fePintarPaso('dian', dian, !empresa, sinRespuesta ? 'Sin verificar'
+        : dian ? (produccion ? 'Software configurado' : 'Software y set de pruebas configurados')
+        : 'Con el enlace que te llega al correo');
+
+    var hechos = [empresa, certificado, dian].filter(Boolean).length;
+    $('#fe-barra-avance').css('width', Math.round(hechos * 100 / 3) + '%');
+    $('#fe-resumen').text(sinRespuesta ? 'No se pudo verificar el avance.'
+        : hechos === 3 ? 'Los 3 pasos están completos.'
+        : hechos === 0 ? 'Son 3 pasos. Empieza por registrar la empresa.'
+        : 'Llevas ' + hechos + ' de 3 pasos.');
+
+    $('#fe-ambiente').toggle(!!fe2.ambiente).toggleClass('produccion', produccion).text(produccion ? 'Producción' : 'Pruebas');
+    $('#fe-error-texto').text(res.fe2_error || '');
+    $('#fe-error-fe2').toggle(!!res.fe2_error);
+    $('#fe-listo-texto').text(produccion
+        ? 'Tu empresa está configurada en producción.'
+        : 'Configuración lista. Por ahora las facturas van al ambiente de pruebas de la DIAN, sin validez fiscal.');
+    $('#fe-listo').toggle(hechos === 3);
+    $('#fe-dian-formulario').toggle(!produccion);
+    $('#fe-dian-produccion').toggle(produccion);
+
+    if (!empresa) feLlenarPaso1(res.empresa || {});
+
+    if (fe2.software_id) $('#fe_software_id').val(fe2.software_id);
+    if (fe2.test_set_id) $('#fe_test_set_id').val(fe2.test_set_id);
+
+    $('#fe-pasos').show();
+    feAbrirPaso(sinRespuesta ? null : !empresa ? 'empresa' : !certificado ? 'certificado' : !dian ? 'dian' : null);
+}
+
+function fePintarPaso(paso, hecho, bloqueado, detalle, alerta) {
+    var $paso = $('#fe-paso-' + paso).toggleClass('hecho', hecho).toggleClass('alerta', !!alerta);
+    var $numero = $paso.find('.fe-numero');
+    $paso.find('.fe-paso-cabeza').prop('disabled', bloqueado);
+    $paso.find('.fe-paso-detalle').text(detalle);
+    $numero.html(hecho ? '<i class="fas fa-check" aria-hidden="true"></i><span class="visually-hidden">Listo</span>' : String($numero.data('numero')));
+}
+
+/** Abre un solo paso a la vez. Sin paso, los cierra todos. */
+function feAbrirPaso(paso) {
+    $('.fe-paso').removeClass('abierto').find('.fe-paso-cabeza').attr('aria-expanded', 'false');
+    if (paso) $('#fe-paso-' + paso).addClass('abierto').find('.fe-paso-cabeza').attr('aria-expanded', 'true');
+}
+
+$(document).on('click', '.fe-paso-cabeza', function () {
+    var $paso = $(this).closest('.fe-paso');
+    feAbrirPaso($paso.hasClass('abierto') ? null : $paso.attr('id').replace('fe-paso-', ''));
+});
+
+$(document).on('click', '#fe-reintentar', () => feCargarEstado());
+
+$(document).on('change', '#fe_certificado', function () {
+    var archivo = this.files[0];
+    $('.fe-archivo').toggleClass('elegido', !!archivo);
+    $('#fe-archivo-nombre').text(archivo ? archivo.name : 'Elige el archivo o arrástralo aquí');
+});
+
+function feLlenarPaso1(empresa) {
+    $('#fe_nit').text((empresa.nit || '') + (empresa.dv !== null && empresa.dv !== undefined ? '-' + empresa.dv : ''));
+    $('#fe_nombre').text(empresa.nombre || '');
+    if (!$('#fe_email').val()) $('#fe_email').val(empresa.email || '');
+    if (!$('#fe_telefono').val()) $('#fe_telefono').val(empresa.telefono || '');
+    if (!$('#fe_direccion').val()) $('#fe_direccion').val(empresa.direccion || '');
+    if (empresa.regimen) $('#fe_regimen').val(empresa.regimen);
+    if (empresa.responsabilidad) $('#fe_responsabilidad').val(empresa.responsabilidad);
+
+    if (!$comboCiudadFe) {
+        $comboCiudadFe = $('#fe_id_ciudad').select2({
+            theme: 'bootstrap-5',
+            delay: 250,
+            placeholder: 'Busca el municipio',
+            language: { noResults: function () { return 'No hay resultados'; } },
+            ajax: {
+                url: 'api/ciudades',
+                headers: headers,
+                dataType: 'json',
+                processResults: function (data) {
+                    return { results: data.data };
+                }
+            }
+        });
+    }
+}
+
+$(document).on('click', '#myTab button', function () {
+    // El botón "Actualizar datos" no aplica a esta pestaña: cada paso se guarda solo.
+    $('#entorno-guardar').toggle(this.id !== 'fe-habilitacion-tab');
+    this.scrollIntoView({ block: 'nearest', inline: 'center' });
+    if (this.id === 'fe-habilitacion-tab') feCargarEstado();
+});
+
+$(document).on('click', '#fe-crear-empresa', function () {
+    feBoton('#fe-crear-empresa', true);
+
+    $.ajax({
+        url: base_url + 'fe-habilitacion/empresa',
+        method: 'POST',
+        headers: headers,
+        dataType: 'json',
+        data: JSON.stringify({
+            email: $('#fe_email').val(),
+            telefono: $('#fe_telefono').val(),
+            direccion: $('#fe_direccion').val(),
+            matricula_mercantil: $('#fe_matricula').val(),
+            id_ciudad: $('#fe_id_ciudad').val(),
+            regimen: $('#fe_regimen').val(),
+            responsabilidad: $('#fe_responsabilidad').val(),
+        }),
+    }).done((res) => {
+        agregarToast('exito', 'Facturación electrónica', res.message, true);
+        feCargarEstado();
+    }).fail((err) => {
+        feMostrarError(err, 'No se pudo crear la empresa');
+    }).always(() => feBoton('#fe-crear-empresa', false));
+});
+
+$(document).on('click', '#fe-subir-certificado', function () {
+    var archivo = $('#fe_certificado')[0].files[0];
+    if (!archivo || !$('#fe_certificado_password').val()) {
+        agregarToast('error', 'Certificado', 'Selecciona el archivo .p12 y escribe su contraseña.');
+        return;
+    }
+
+    var formData = new FormData();
+    formData.append('certificado', archivo);
+    formData.append('password', $('#fe_certificado_password').val());
+
+    feBoton('#fe-subir-certificado', true);
+
+    // Con fetch y no $.ajax: el $.ajaxSetup de sistema.js fuerza "Content-Type: application/json"
+    // y el archivo llegaría vacío. El navegador pone solo el multipart/form-data.
+    fetch(base_url + 'fe-habilitacion/certificado', {
+        method: 'POST',
+        headers: {
+            'Authorization': headers['Authorization'],
+            'X-CSRF-TOKEN': headers['X-CSRF-TOKEN'],
+            'Accept': 'application/json',
+        },
+        body: formData,
+    }).then(async (respuesta) => {
+        var json = await respuesta.json().catch(() => ({}));
+        if (!respuesta.ok || !json.success) {
+            feMostrarError({ responseJSON: json }, 'Certificado');
+            return;
+        }
+        $('#fe_certificado').val('').trigger('change');
+        $('#fe_certificado_password').val('');
+        agregarToast('exito', 'Certificado', json.message, true);
+        feCargarEstado();
+    }).catch(() => {
+        feMostrarError({}, 'Certificado');
+    }).finally(() => feBoton('#fe-subir-certificado', false));
+});
+
+$(document).on('click', '#fe-automatica', function () {
+    var texto = $.trim($('#fe_enlace_texto').val());
+    if (!texto) {
+        agregarToast('error', 'DIAN', 'Pega el enlace o el correo de la DIAN.');
+        return;
+    }
+    if (!$('#fe_autorizo').is(':checked')) {
+        agregarToast('error', 'DIAN', 'Marca la autorización para registrar el software en la DIAN.');
+        return;
+    }
+
+    feBoton('#fe-automatica', true);
+    $('#fe-espera').show();
+
+    $.ajax({
+        url: base_url + 'fe-habilitacion/automatica',
+        method: 'POST',
+        headers: headers,
+        dataType: 'json',
+        timeout: 300000,
+        data: JSON.stringify({ texto: texto, autorizo: true }),
+    }).done((res) => {
+        $('#fe_enlace_texto').val('');
+        $('#fe_autorizo').prop('checked', false);
+        agregarToast('exito', 'DIAN', res.message, true);
+        feCargarEstado();
+    }).fail((err) => {
+        feMostrarError(err, 'DIAN');
+    }).always(() => {
+        $('#fe-espera').hide();
+        feBoton('#fe-automatica', false);
+    });
+});
+
+$(document).on('click', '#fe-abrir-dian', function () {
+    var texto = $('#fe_enlace_texto').val();
+    if (!texto) {
+        agregarToast('error', 'DIAN', 'Pega el enlace o el correo de la DIAN.');
+        return;
+    }
+
+    // Se abre la pestaña antes de la petición para que el navegador no la bloquee.
+    var ventana = window.open('', '_blank');
+    feBoton('#fe-abrir-dian', true);
+
+    $.ajax({
+        url: base_url + 'fe-habilitacion/enlace',
+        method: 'POST',
+        headers: headers,
+        dataType: 'json',
+        data: JSON.stringify({ texto: texto }),
+    }).done((res) => {
+        $('#fe_enlace_texto').val('');
+        if (ventana) {
+            ventana.opener = null;
+            ventana.location.href = res.enlace;
+        } else {
+            window.open(res.enlace, '_blank', 'noopener');
+        }
+        agregarToast('exito', 'DIAN', 'Portal de ' + (res.ambiente === 'produccion' ? 'producción' : 'habilitación') + ' abierto en otra pestaña.', true);
+    }).fail((err) => {
+        if (ventana) ventana.close();
+        feMostrarError(err, 'DIAN');
+    }).always(() => feBoton('#fe-abrir-dian', false));
+});
+
+$(document).on('click', '#fe-guardar-dian', function () {
+    feBoton('#fe-guardar-dian', true);
+
+    $.ajax({
+        url: base_url + 'fe-habilitacion/dian',
+        method: 'PUT',
+        headers: headers,
+        dataType: 'json',
+        data: JSON.stringify({
+            software_id: $.trim($('#fe_software_id').val()),
+            pin: $.trim($('#fe_pin').val()),
+            test_set_id: $.trim($('#fe_test_set_id').val()),
+        }),
+    }).done((res) => {
+        $('#fe_pin').val('');
+        agregarToast('exito', 'DIAN', res.message, true);
+        feCargarEstado();
+    }).fail((err) => {
+        feMostrarError(err, 'Datos de la DIAN');
+    }).always(() => feBoton('#fe-guardar-dian', false));
 });

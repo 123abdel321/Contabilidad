@@ -1,25 +1,106 @@
-<div class="container-fluid py-2">
+<style>
+    /* Entorno: todo lleva el prefijo .entorno para no afectar otras pantallas */
+    .entorno {
+        --ent-acento: var(--pf-primary, var(--bs-primary));
+        --ent-texto: #1e293b;
+        --ent-suave: #5b677a;
+        --ent-borde: #e2e7f0;
+        --ent-ok: #047857;
+    }
+    .entorno .entorno-tarjeta { background: #fff; border: 1px solid var(--ent-borde); border-radius: 1rem; padding: 0; overflow: hidden; }
+    .entorno .nav-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; gap: .25rem; margin: 0; padding: .5rem 1.25rem 0; border-bottom: 1px solid var(--ent-borde); }
+    .entorno .nav-tabs .nav-link { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--ent-suave); font-size: 14px !important; font-weight: 600; white-space: nowrap; padding: .75rem .9rem; }
+    .entorno .nav-tabs .nav-link i { margin-right: .45rem; }
+    .entorno .nav-tabs .nav-link:hover { color: var(--ent-texto); }
+    .entorno .nav-tabs .nav-link.active { color: var(--ent-acento); border-bottom-color: var(--ent-acento); }
+    .entorno .nav-link:focus-visible, .entorno .fe-paso-cabeza:focus-visible, .entorno .fe-enlace:focus-visible, .entorno summary:focus-visible { outline: 2px solid var(--ent-acento); outline-offset: -2px; }
+    .entorno .tab-content { padding: 1.25rem; }
+    .entorno .tab-pane > .row { margin-top: 0 !important; padding-left: 0 !important; }
+    .entorno .form-control-sm, .entorno .select2-container .select2-selection { font-size: .8125rem !important; }
+    .entorno .form-switch { margin-bottom: .5rem; }
+    .entorno .entorno-guardar { padding: 1rem 1.25rem; border-top: 1px solid var(--ent-borde); }
+    .entorno .entorno-guardar .btn { margin-bottom: 0; }
+
+    .entorno .fe-guia { max-width: 760px; margin: .5rem auto 1rem; color: var(--ent-texto); }
+    .entorno .fe-cabecera { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+    .entorno .fe-titulo { margin: 0; color: var(--ent-texto); }
+    .entorno .fe-subtitulo { margin: .15rem 0 0; font-size: .875rem; color: var(--ent-suave); }
+    .entorno .fe-ambiente { flex: none; padding: .25rem .7rem; border-radius: 99px; font-size: .75rem; font-weight: 700; background: #fef3c7; color: #92400e; }
+    .entorno .fe-ambiente.produccion { background: #d1fae5; color: #065f46; }
+    .entorno .fe-barra { height: 6px; margin: 1rem 0 1.25rem; border-radius: 99px; background: var(--ent-borde); overflow: hidden; }
+    .entorno .fe-barra span { display: block; width: 0; height: 100%; border-radius: 99px; background: var(--ent-acento); transition: width .4s ease; }
+
+    .entorno .fe-aviso { display: flex; align-items: center; gap: .6rem; padding: .75rem 1rem; margin-bottom: 1rem; border-radius: .75rem; font-size: .875rem; }
+    .entorno .fe-aviso-error { background: #fef2f2; color: #991b1b; }
+    .entorno .fe-aviso-ok { background: #ecfdf5; color: #065f46; }
+    .entorno .fe-enlace { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; text-decoration: underline; color: var(--ent-acento); }
+    .entorno .fe-aviso .fe-enlace { color: inherit; margin-left: auto; }
+
+    .entorno .fe-paso { border: 1px solid var(--ent-borde); border-radius: .85rem; margin-bottom: .75rem; background: #fff; }
+    .entorno .fe-paso.abierto { border-color: var(--ent-acento); }
+    .entorno .fe-paso-cabeza { display: flex; align-items: center; gap: .9rem; width: 100%; padding: .9rem 1rem; border: 0; border-radius: .85rem; background: none; text-align: left; color: inherit; }
+    .entorno .fe-paso-cabeza:disabled { cursor: default; }
+    .entorno .fe-numero { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; font-size: .875rem; font-weight: 700; background: #eef1f7; color: var(--ent-suave); }
+    .entorno .fe-paso.abierto .fe-numero { background: var(--ent-acento); color: #fff; }
+    .entorno .fe-paso.hecho .fe-numero { background: #d1fae5; color: var(--ent-ok); }
+    .entorno .fe-paso-textos { flex: 1; min-width: 0; }
+    .entorno .fe-paso-titulo { display: block; font-size: .95rem; font-weight: 700; }
+    .entorno .fe-paso-detalle { display: block; font-size: .8125rem; color: var(--ent-suave); }
+    .entorno .fe-paso.hecho .fe-paso-detalle { color: var(--ent-ok); }
+    .entorno .fe-paso.alerta .fe-paso-detalle { color: #b91c1c; }
+    .entorno .fe-flecha { flex: none; font-size: .8rem; color: var(--ent-suave); transition: transform .2s ease; }
+    .entorno .fe-paso.abierto .fe-flecha { transform: rotate(180deg); }
+    .entorno .fe-paso-cabeza:disabled .fe-flecha { visibility: hidden; }
+    .entorno .fe-paso-cuerpo { display: none; padding: 0 1rem 1.1rem 3.9rem; }
+    .entorno .fe-paso.abierto .fe-paso-cuerpo { display: block; }
+    .entorno .fe-ayuda { font-size: .875rem; line-height: 1.55; color: var(--ent-suave); }
+    .entorno .fe-ayuda a { font-weight: 600; color: var(--ent-acento); text-decoration: underline; }
+    .entorno .fe-corto { max-width: 320px; }
+
+    .entorno .fe-archivo { position: relative; display: flex; align-items: center; justify-content: center; gap: .6rem; padding: 1.35rem 1rem; margin-bottom: 1rem; border: 2px dashed #c5cede; border-radius: .75rem; font-size: .875rem; color: var(--ent-suave); overflow-wrap: anywhere; }
+    .entorno .fe-archivo:hover, .entorno .fe-archivo:focus-within { border-color: var(--ent-acento); color: var(--ent-acento); }
+    .entorno .fe-archivo.elegido { border-style: solid; color: var(--ent-texto); font-weight: 600; }
+    .entorno .fe-archivo input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    .entorno .fe-autorizo { margin-bottom: 1rem; }
+    .entorno .fe-autorizo label { margin: 0; font-size: .8125rem; font-weight: 400; color: var(--ent-texto); }
+    .entorno .fe-manual { margin-top: 1.25rem; padding-top: .9rem; border-top: 1px solid var(--ent-borde); }
+    .entorno .fe-manual .btn-outline-primary { color: var(--ent-acento); border-color: var(--ent-acento); }
+    .entorno .fe-manual .btn-outline-primary:hover { background: var(--ent-acento); color: #fff; }
+    .entorno .fe-manual summary { font-size: .8125rem; font-weight: 600; color: var(--ent-suave); cursor: pointer; }
+    .entorno .fe-manual[open] summary { margin-bottom: .75rem; }
+
+    @media (max-width: 575px) {
+        .entorno .tab-content { padding: 1rem .75rem; }
+        .entorno .fe-paso-cuerpo { padding-left: 1rem; }
+        .entorno .fe-guia .btn { width: 100%; }
+    }
+</style>
+
+<div class="container-fluid py-2 entorno">
     <div class="row">
 
         <div class="card mb-4" style="content-visibility: auto; overflow: auto; background-color: transparent; box-shadow: none;">
-            <form id="entornoForm" class="card-body row">
+            <form id="entornoForm" class="card-body entorno-tarjeta">
                 
 
                 <ul class="nav nav-tabs" id="myTab" role="tablist">
                     <li class="nav-item" role="presentation">
-                        <button class="tab-porta-15px nav-link active" id="home-tab" data-bs-toggle="tab" data-bs-target="#home" type="button" role="tab" aria-controls="home" aria-selected="true">Contabilidad</button>
+                        <button class="tab-porta-15px nav-link active" id="home-tab" data-bs-toggle="tab" data-bs-target="#home" type="button" role="tab" aria-controls="home" aria-selected="true"><i class="fas fa-calculator" aria-hidden="true"></i>Contabilidad</button>
                     </li>
                     <li class="nav-item" role="presentation">
-                        <button class="tab-porta-15px nav-link" id="facturacion-tab" data-bs-toggle="tab" data-bs-target="#facturacion" type="button" role="tab" aria-controls="facturacion" aria-selected="false">Facturación</button>
+                        <button class="tab-porta-15px nav-link" id="facturacion-tab" data-bs-toggle="tab" data-bs-target="#facturacion" type="button" role="tab" aria-controls="facturacion" aria-selected="false"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>Facturación</button>
                     </li>
                     <li class="nav-item" role="presentation">
-                        <button class="tab-porta-15px nav-link" id="nomina-tab" data-bs-toggle="tab" data-bs-target="#nomina" type="button" role="tab" aria-controls="nomina" aria-selected="false">Nomina</button>
+                        <button class="tab-porta-15px nav-link" id="nomina-tab" data-bs-toggle="tab" data-bs-target="#nomina" type="button" role="tab" aria-controls="nomina" aria-selected="false"><i class="fas fa-users" aria-hidden="true"></i>Nómina</button>
                     </li>
                     <li class="nav-item" role="presentation">
-                        <button class="tab-porta-15px nav-link" id="notificaciones-tab" data-bs-toggle="tab" data-bs-target="#notificaciones" type="button" role="tab" aria-controls="notificaciones" aria-selected="false">Notificaciones</button>
+                        <button class="tab-porta-15px nav-link" id="notificaciones-tab" data-bs-toggle="tab" data-bs-target="#notificaciones" type="button" role="tab" aria-controls="notificaciones" aria-selected="false"><i class="fas fa-bell" aria-hidden="true"></i>Notificaciones</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="tab-porta-15px nav-link" id="fe-habilitacion-tab" data-bs-toggle="tab" data-bs-target="#fe-habilitacion" type="button" role="tab" aria-controls="fe-habilitacion" aria-selected="false"><i class="fas fa-file-signature" aria-hidden="true"></i>Facturación electrónica</button>
                     </li>
                 </ul>
-                <div class="tab-content" id="myTabContent" style="background-color: white;">
+                <div class="tab-content" id="myTabContent">
 
                     <div class="tab-pane fade show active" id="home" role="tabpanel" aria-labelledby="home-tab">
 
@@ -310,9 +391,171 @@
                         </div>
                         <br/>
                     </div>
-                    
+
+                    <!-- FACTURACION ELECTRONICA: habilitación DIAN por medio del API Fe2 -->
+                    <div class="tab-pane fade" id="fe-habilitacion" role="tabpanel" aria-labelledby="fe-habilitacion-tab">
+                        <div class="fe-guia">
+
+                            <div class="fe-cabecera">
+                                <div>
+                                    <h5 class="fe-titulo">Facturación electrónica</h5>
+                                    <p class="fe-subtitulo" id="fe-resumen">Consultando el estado...</p>
+                                </div>
+                                <span class="fe-ambiente" id="fe-ambiente" style="display: none;"></span>
+                            </div>
+                            <div class="fe-barra" aria-hidden="true"><span id="fe-barra-avance"></span></div>
+
+                            <div class="fe-aviso fe-aviso-error" id="fe-error-fe2" role="alert" style="display: none;">
+                                <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+                                <span id="fe-error-texto"></span>
+                                <button type="button" class="fe-enlace" id="fe-reintentar">Reintentar</button>
+                            </div>
+                            <div class="fe-aviso fe-aviso-ok" id="fe-listo" style="display: none;">
+                                <i class="fas fa-check-circle" aria-hidden="true"></i>
+                                <span id="fe-listo-texto"></span>
+                            </div>
+
+                            <div id="fe-pasos" style="display: none;">
+
+                                <!-- PASO 1 -->
+                                <section class="fe-paso" id="fe-paso-empresa">
+                                    <button type="button" class="fe-paso-cabeza" aria-expanded="false" aria-controls="fe-cuerpo-empresa">
+                                        <span class="fe-numero" data-numero="1">1</span>
+                                        <span class="fe-paso-textos">
+                                            <span class="fe-paso-titulo">Registra la empresa</span>
+                                            <span class="fe-paso-detalle"></span>
+                                        </span>
+                                        <i class="fas fa-chevron-down fe-flecha" aria-hidden="true"></i>
+                                    </button>
+                                    <div class="fe-paso-cuerpo" id="fe-cuerpo-empresa">
+                                        <p class="fe-ayuda"><b id="fe_nombre"></b> · NIT <span id="fe_nit"></span>. Revisa los datos y completa lo que falte.</p>
+                                        <div class="row">
+                                            <div class="form-group col-12 col-md-6">
+                                                <label class="form-control-label" for="fe_email">Correo de la empresa</label>
+                                                <input type="email" class="form-control form-control-sm" id="fe_email">
+                                            </div>
+                                            <div class="form-group col-12 col-md-6">
+                                                <label class="form-control-label" for="fe_telefono">Teléfono</label>
+                                                <input type="text" inputmode="numeric" class="form-control form-control-sm" id="fe_telefono" placeholder="De 7 a 10 dígitos">
+                                            </div>
+                                            <div class="form-group col-12 col-md-6">
+                                                <label class="form-control-label" for="fe_direccion">Dirección</label>
+                                                <input type="text" class="form-control form-control-sm" id="fe_direccion">
+                                            </div>
+                                            <div class="form-group col-12 col-md-6">
+                                                <label class="form-control-label" for="fe_id_ciudad">Municipio</label>
+                                                <select id="fe_id_ciudad" class="form-control form-control-sm" style="width: 100%;"></select>
+                                            </div>
+                                            <div class="form-group col-12 col-md-6">
+                                                <label class="form-control-label" for="fe_regimen">Régimen de IVA</label>
+                                                <select id="fe_regimen" class="form-control form-control-sm">
+                                                    <option value="48">Responsable de IVA</option>
+                                                    <option value="49">No responsable de IVA</option>
+                                                </select>
+                                            </div>
+                                            <div class="form-group col-12 col-md-6">
+                                                <label class="form-control-label" for="fe_responsabilidad">Responsabilidad fiscal</label>
+                                                <select id="fe_responsabilidad" class="form-control form-control-sm">
+                                                    <option value="O-13">O-13 Gran contribuyente</option>
+                                                    <option value="O-15">O-15 Autorretenedor</option>
+                                                    <option value="O-23">O-23 Agente de retención IVA</option>
+                                                    <option value="O-47">O-47 Régimen simple de tributación</option>
+                                                    <option value="R-99-PN">R-99-PN No aplica / otros</option>
+                                                </select>
+                                            </div>
+                                            <div class="form-group col-12 col-md-6">
+                                                <label class="form-control-label" for="fe_matricula">Matrícula mercantil (opcional)</label>
+                                                <input type="text" class="form-control form-control-sm" id="fe_matricula">
+                                            </div>
+                                        </div>
+                                        <button type="button" class="btn btn-primary mb-0" id="fe-crear-empresa">Registrar empresa</button>
+                                    </div>
+                                </section>
+
+                                <!-- PASO 2 -->
+                                <section class="fe-paso" id="fe-paso-certificado">
+                                    <button type="button" class="fe-paso-cabeza" aria-expanded="false" aria-controls="fe-cuerpo-certificado">
+                                        <span class="fe-numero" data-numero="2">2</span>
+                                        <span class="fe-paso-textos">
+                                            <span class="fe-paso-titulo">Carga tu certificado digital</span>
+                                            <span class="fe-paso-detalle"></span>
+                                        </span>
+                                        <i class="fas fa-chevron-down fe-flecha" aria-hidden="true"></i>
+                                    </button>
+                                    <div class="fe-paso-cuerpo" id="fe-cuerpo-certificado">
+                                        <p class="fe-ayuda">Es el archivo .p12 o .pfx que te entregó la entidad certificadora, con su contraseña.</p>
+                                        <div class="fe-archivo">
+                                            <input type="file" id="fe_certificado" accept=".p12,.pfx" aria-label="Archivo del certificado">
+                                            <i class="fas fa-file-upload" aria-hidden="true"></i>
+                                            <span id="fe-archivo-nombre">Elige el archivo o arrástralo aquí</span>
+                                        </div>
+                                        <div class="form-group fe-corto">
+                                            <label class="form-control-label" for="fe_certificado_password">Contraseña del certificado</label>
+                                            <input type="password" class="form-control form-control-sm" id="fe_certificado_password" autocomplete="new-password">
+                                        </div>
+                                        <button type="button" class="btn btn-primary mb-0" id="fe-subir-certificado">Cargar certificado</button>
+                                    </div>
+                                </section>
+
+                                <!-- PASO 3 -->
+                                <section class="fe-paso" id="fe-paso-dian">
+                                    <button type="button" class="fe-paso-cabeza" aria-expanded="false" aria-controls="fe-cuerpo-dian">
+                                        <span class="fe-numero" data-numero="3">3</span>
+                                        <span class="fe-paso-textos">
+                                            <span class="fe-paso-titulo">Conecta con la DIAN</span>
+                                            <span class="fe-paso-detalle"></span>
+                                        </span>
+                                        <i class="fas fa-chevron-down fe-flecha" aria-hidden="true"></i>
+                                    </button>
+                                    <div class="fe-paso-cuerpo" id="fe-cuerpo-dian">
+                                        <div id="fe-dian-formulario">
+                                            <p class="fe-ayuda">
+                                                <a href="https://catalogo-vpfe-hab.dian.gov.co/User/Login" target="_blank" rel="noopener noreferrer">Pide el acceso en la página de la DIAN</a>.
+                                                Te llega un correo: en el botón <b>Ingrese aquí</b>, haz clic derecho, copia el enlace y pégalo abajo. Dura 60 minutos.
+                                            </p>
+                                            <div class="form-group">
+                                                <label class="form-control-label" for="fe_enlace_texto">Enlace del correo de la DIAN</label>
+                                                <textarea class="form-control form-control-sm" id="fe_enlace_texto" rows="2" placeholder="https://catalogo-vpfe-hab.dian.gov.co/User/AuthToken?..." autocomplete="off" spellcheck="false"></textarea>
+                                            </div>
+                                            <div class="form-check fe-autorizo">
+                                                <input class="form-check-input" type="checkbox" id="fe_autorizo">
+                                                <label class="form-check-label" for="fe_autorizo">Autorizo a PortafolioERP a entrar con este enlace al portal de habilitación de la DIAN y registrar el software propio a nombre de esta empresa.</label>
+                                            </div>
+                                            <button type="button" class="btn btn-primary mb-0" id="fe-automatica">Conectar con la DIAN</button>
+                                            <p class="fe-ayuda mt-2 mb-0" id="fe-espera" role="status" style="display: none;">Estamos configurando el software en la DIAN. Puede tardar unos minutos; no cierres esta página.</p>
+
+                                            <details class="fe-manual">
+                                                <summary>¿No funcionó? Escribe los datos a mano</summary>
+                                                <p class="fe-ayuda">
+                                                    <button type="button" class="fe-enlace" id="fe-abrir-dian">Abre el portal con el enlace de arriba</button>,
+                                                    entra a Factura electrónica → Configurar modos de operación → Software propio y copia estos tres datos.
+                                                </p>
+                                                <div class="row">
+                                                    <div class="form-group col-12 col-md-8">
+                                                        <label class="form-control-label" for="fe_software_id">ID del software</label>
+                                                        <input type="text" class="form-control form-control-sm" id="fe_software_id" autocomplete="off">
+                                                    </div>
+                                                    <div class="form-group col-12 col-md-4">
+                                                        <label class="form-control-label" for="fe_pin">PIN del software</label>
+                                                        <input type="text" inputmode="numeric" class="form-control form-control-sm" id="fe_pin" autocomplete="off">
+                                                    </div>
+                                                    <div class="form-group col-12 col-md-8">
+                                                        <label class="form-control-label" for="fe_test_set_id">ID del set de pruebas (TestSetId)</label>
+                                                        <input type="text" class="form-control form-control-sm" id="fe_test_set_id" autocomplete="off">
+                                                    </div>
+                                                </div>
+                                                <button type="button" class="btn btn-outline-primary mb-0" id="fe-guardar-dian">Guardar datos</button>
+                                            </details>
+                                        </div>
+                                        <p class="fe-ayuda mb-0" id="fe-dian-produccion" style="display: none;">La empresa ya está en producción, así que esta conexión no se puede cambiar desde aquí.</p>
+                                    </div>
+                                </section>
+                            </div>
+                        </div>
+                    </div>
+
                 </div>
-                <div style="background-color: white;">
+                <div class="entorno-guardar" id="entorno-guardar">
                     <button type="button" class="btn btn-primary btn-sm" id="updateEntorno">Actualizar datos</button>
                     <button id="updateEntornoLoading" class="btn btn-success btn-sm ms-auto" style="display:none; float: left;" disabled>
                         Cargando

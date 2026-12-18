@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use Laravel\Sanctum\Sanctum;
+use App\Http\Middleware\WebCatalogo;
 use Illuminate\Support\Facades\Event;
 use Laravel\Horizon\Events\JobFailed;
 use Illuminate\Support\Facades\Schema;
@@ -48,6 +50,19 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Schema::defaultStringLength(191);
+
+        // Los tokens web del constructor de sitios (abilities 'web:catalogo') solo abren sus rutas.
+        // Sin esto, un token web pasaría auth:sanctum en TODO el API (ventas, nómina, seleccionar-empresa...).
+        Sanctum::authenticateAccessTokensUsing(function ($accessToken, bool $isValid) {
+            if (!$isValid || !WebCatalogo::esTokenWeb($accessToken)) {
+                return $isValid;
+            }
+            $request = request();
+            return ($request->isMethod('GET') && $request->is('api/web/productos', 'api/web/productos/*', 'api/web/familias', 'api/web/indice'))
+                || ($request->isMethod('DELETE') && $request->is('api/web/token'))
+                // Gestión del catálogo: solo tokens creados con permiso de gestión
+                || ($request->is('api/web/gestion/*') && in_array(\App\Http\Middleware\WebGestion::HABILIDAD, $accessToken->abilities ?? [], true));
+        });
 
         Event::listen(JobFailed::class, function (JobFailed $event) {
             $message = "❌ Job failed: `{$event->job->resolveName()}`\n"
