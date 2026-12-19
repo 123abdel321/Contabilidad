@@ -316,6 +316,7 @@
     <script src="assets/js/sistema/quill.min.js"></script>
 
     <script src="https://checkout.wompi.co/widget.js"></script>
+    <script>window.WOMPI_PUBLIC_KEY = @json(config('services.wompi.public_key'));</script>
 
     <!-- FILEPOND -->
     <script src="{{ asset('assets/js/plugins/filepond.js') }}"></script>

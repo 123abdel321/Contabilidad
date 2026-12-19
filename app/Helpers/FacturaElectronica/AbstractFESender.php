@@ -74,7 +74,7 @@ abstract class AbstractFESender
 	{
 		[$bearerToken, $setTestId] = $this->getConfigApiFe();
 		$params = $this->getParams();
-		
+		dd(json_encode($params));
 		$url    = $this->getUrl() . $setTestId;
 		$response = Http::withHeaders([
 			'Content-Type'     => 'application/json',

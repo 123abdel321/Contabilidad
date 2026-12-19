@@ -13,6 +13,7 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule): void
     {
         $schedule->command('app:backup:databases')->cron('0 1 * * *');
+        $schedule->command('pagos:revisar')->everyFiveMinutes()->withoutOverlapping(30)->runInBackground();
     }
 
     /**

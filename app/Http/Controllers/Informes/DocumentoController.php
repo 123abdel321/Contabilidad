@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Informes;
 
 use DB;
 use Illuminate\Http\Request;
+use App\Helpers\EnlaceDocumento;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Pagos\PagoDocumentoController;
 use Illuminate\Support\Facades\Crypt;
 //MODELS
 use App\Models\Empresas\Empresa;
@@ -123,9 +125,8 @@ class DocumentoController extends Controller
     public function showGeneralPdfQr (Request $request)
     {
         try {
-            $key = $request->get('code');
-            $decoded = base64_decode(strtr($key, '-_', '+/'));
-            $data = json_decode(gzuncompress($decoded), true);
+            $data = EnlaceDocumento::leer($request->get('code'));
+            if (!$data) abort(404, 'El enlace no es válido o ha expirado.');
 
             $empresa = Empresa::where('id', $data['has_empresa'])->first();
             $id_comprobante = $data['id_comprobante'];
@@ -153,6 +154,22 @@ class DocumentoController extends Controller
             if (!$documento) {
                 logger()->critical("Error showGeneralPdf: el documento no tiene cabezas para imprimir;");
                 abort(404, 'El enlace no es válido o ha expirado.');
+            }
+
+            // Nómina: un enlace sin firma se puede adivinar y mostraría el salario de otra persona
+            if ($documento->relation_type == 9 && !$data['firmado']) {
+                abort(404, 'El enlace no es válido o ha expirado.');
+            }
+
+            // Factura con saldo y pagos en línea activos: página de pago. Con &pdf=1 siempre se entrega el PDF.
+            if (!$request->boolean('pdf')) {
+                try {
+                    $vista = app(PagoDocumentoController::class)->vista($data, $empresa, $documento, $request);
+                } catch (\Throwable $e) {
+                    $vista = null; // la factura se debe poder ver aunque falle la parte de pagos
+                    logger()->error('Página de pago de documento: ' . $e->getMessage());
+                }
+                if ($vista) return $vista;
             }
 
             $claveUrl = $this->generarClavePDF($empresa->id, $id_comprobante, $consecutivo, $fecha_manual);
@@ -449,17 +466,7 @@ class DocumentoController extends Controller
 
     public function generarClavePDF($has_empresa, $id_comprobante, $consecutivo, $fecha_manual)
     {
-        $data = [
-            'has_empresa' => $has_empresa,
-            'id_comprobante' => $id_comprobante,
-            'consecutivo' => $consecutivo,
-            'fecha_manual' => $fecha_manual,
-        ];
-
-        $json = json_encode($data);
-        $compressed = gzcompress($json, 9);
-
-        return rtrim(strtr(base64_encode($compressed), '+/', '-_'), '=');
+        return \App\Helpers\EnlaceDocumento::generar($has_empresa, $id_comprobante, $consecutivo, $fecha_manual);
     }
 
 }

@@ -194,6 +194,12 @@ Route::controller(DocumentoController::class)->group(function () {
     Route::get('documentos-generales-pdf', 'showGeneralPdfQr');
 });
 
+// PAGO EN LÍNEA DE FACTURAS (se abre desde documentos-generales-pdf)
+Route::controller(\App\Http\Controllers\Pagos\PagoDocumentoController::class)->group(function () {
+    Route::post('pago-documento', 'pagar')->middleware('throttle:20,1,pagar');
+    Route::get('pago-documento/{codigo}', 'resultado')->where('codigo', '[A-Za-z0-9]{40}')->middleware('throttle:60,1,resultado');
+});
+
 Route::get('/ventas-acuse-recibo', [VentaController::class, 'acuseReciboVista'])->name('venta-acuse-recibo');
 Route::post('/ventas-acuse-recibo/procesar', [VentaController::class, 'acuseReciboProcesar'])->name('venta-acuse-recibo.procesar');
 

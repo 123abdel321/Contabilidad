@@ -429,17 +429,7 @@ trait BegDocumentHelpersTrait
 
 	public function generarClavePDF($has_empresa, $id_comprobante, $consecutivo, $fecha_manual)
     {
-        $data = [
-            'has_empresa' => $has_empresa,
-            'id_comprobante' => $id_comprobante,
-            'consecutivo' => $consecutivo,
-            'fecha_manual' => $fecha_manual,
-        ];
-
-        $json = json_encode($data);
-        $compressed = gzcompress($json, 9);
-
-        return rtrim(strtr(base64_encode($compressed), '+/', '-_'), '=');
+        return \App\Helpers\EnlaceDocumento::generar($has_empresa, $id_comprobante, $consecutivo, $fecha_manual);
     }
 
 	/**

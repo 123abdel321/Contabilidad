@@ -15,8 +15,15 @@ class Wompi
         $this->publicKey  = config('services.wompi.public_key');
         $this->privateKey = config('services.wompi.private_key');
 
-        // 👇 Temporal: forzar el endpoint
-        $this->endPoint = 'https://sandbox.wompi.co/v1';
+        $this->endPoint = self::modo() === 'produccion'
+            ? 'https://production.wompi.co/v1'
+            : 'https://sandbox.wompi.co/v1';
+    }
+
+    /** El ambiente lo dice la llave: así no se puede quedar consultando el que no es. */
+    public static function modo(): string
+    {
+        return str_starts_with((string) config('services.wompi.private_key'), 'prv_prod_') ? 'produccion' : 'pruebas';
     }
 
     /**
@@ -98,44 +105,6 @@ class Wompi
             'success' => false,
             'message' => $res['error']['messages'] ?? 'Error creando payment source',
             'raw'     => $res,
-        ];
-    }
-
-    /**
-     * Obtener una transacción por ID
-     */
-    public function obtenerTransaccion($transactionId)
-    {
-        $options = [
-            CURLOPT_URL            => $this->endPoint . '/transactions/' . $transactionId,
-            CURLOPT_HTTPHEADER     => [
-                'Accept: */*',
-                'Authorization: Bearer ' . $this->privateKey,
-            ],
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HEADER         => false,
-            CURLOPT_CONNECTTIMEOUT => 30,
-            CURLOPT_TIMEOUT        => 30,
-        ];
-
-        $ch = curl_init();
-        curl_setopt_array($ch, $options);
-        $res = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        $res = json_decode($res, true);
-
-        if ($httpCode >= 200 && $httpCode <= 299) {
-            return (object)[
-                'success' => true,
-                'data'    => $res['data'],
-            ];
-        }
-
-        return (object)[
-            'success' => false,
-            'message' => $res['error']['messages'] ?? 'Error consultando transacción',
         ];
     }
 

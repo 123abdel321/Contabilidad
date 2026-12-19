@@ -669,7 +669,7 @@ function feAbrirPaso(paso) {
     if (paso) $('#fe-paso-' + paso).addClass('abierto').find('.fe-paso-cabeza').attr('aria-expanded', 'true');
 }
 
-$(document).on('click', '.fe-paso-cabeza', function () {
+$(document).on('click', '#fe-pasos .fe-paso-cabeza', function () {
     var $paso = $(this).closest('.fe-paso');
     feAbrirPaso($paso.hasClass('abierto') ? null : $paso.attr('id').replace('fe-paso-', ''));
 });
@@ -710,10 +710,11 @@ function feLlenarPaso1(empresa) {
 }
 
 $(document).on('click', '#myTab button', function () {
-    // El botón "Actualizar datos" no aplica a esta pestaña: cada paso se guarda solo.
-    $('#entorno-guardar').toggle(this.id !== 'fe-habilitacion-tab');
+    // El botón "Actualizar datos" no aplica a estas pestañas: se guardan solas.
+    $('#entorno-guardar').toggle(!['fe-habilitacion-tab', 'aplicaciones-tab'].includes(this.id));
     this.scrollIntoView({ block: 'nearest', inline: 'center' });
     if (this.id === 'fe-habilitacion-tab') feCargarEstado();
+    if (this.id === 'aplicaciones-tab') appCargar();
 });
 
 $(document).on('click', '#fe-crear-empresa', function () {
@@ -865,4 +866,146 @@ $(document).on('click', '#fe-guardar-dian', function () {
     }).fail((err) => {
         feMostrarError(err, 'Datos de la DIAN');
     }).always(() => feBoton('#fe-guardar-dian', false));
+});
+
+
+/* ============================================================
+   APLICACIONES - PASARELAS DE PAGO DE LA EMPRESA
+   ============================================================ */
+var APP_AYUDA = {
+    wompi: {
+        donde: 'En <a href="https://comercios.wompi.co" target="_blank" rel="noopener noreferrer">comercios.wompi.co</a>, entra a Desarrolladores y copia las tres llaves. Empieza con las de prueba.',
+        campos: [['publica', 'Llave pública', 'pub_prod_...'], ['privada', 'Llave privada', 'prv_prod_...'], ['integridad', 'Secreto de integridad', 'prod_integrity_...']],
+    },
+    mercadopago: {
+        donde: 'En <a href="https://www.mercadopago.com.co/developers/panel/app" target="_blank" rel="noopener noreferrer">Tus integraciones</a>, abre tu aplicación, entra a Credenciales y copia el Access Token. No copies la Public Key.',
+        campos: [['token', 'Access Token', 'APP_USR-...']],
+    },
+};
+
+function appTexto(valor) {
+    return $('<i>').text(valor === null || valor === undefined ? '' : valor).html();
+}
+
+function appCargar(abrir) {
+    return $.ajax({ url: base_url + 'aplicaciones', method: 'GET', headers: headers, dataType: 'json' }).done((res) => {
+        $('#app-lista').html(res.apps.map((app) => appTarjeta(app, res)).join(''));
+        $('#app-cobros').html(appCobros(res.cobros));
+        if (abrir) appAbrir(abrir);
+    }).fail((err) => {
+        $('#app-lista').html('<p class="fe-aviso fe-aviso-error" role="alert">' + appTexto((err.responseJSON || {}).message || 'Error de conexión.') + '</p>');
+    });
+}
+
+function appOpciones(lista, elegido, texto) {
+    // Con una sola opción no hay nada que preguntar
+    if (!elegido && lista.length === 1) elegido = lista[0].id;
+    return '<option value="">Elige una opción</option>' + lista.map((o) => `<option value="${o.id}" ${o.id == elegido ? 'selected' : ''}>${appTexto(texto(o))}</option>`).join('');
+}
+
+function appTarjeta(app, res) {
+    var ayuda = APP_AYUDA[app.id];
+    var estado = !app.conectada ? ['', 'Sin conectar'] : !app.activo ? ['aviso', 'Apagada'] : app.prueba ? ['aviso', 'Modo de prueba'] : ['ok', 'Activa'];
+    var id = (campo) => `app-${app.id}-${campo}`;
+    var campo = (nombre, titulo, control, clase) => `<div class="form-group ${clase || 'col-12 col-md-4'}"><label class="form-control-label" for="${id(nombre)}">${titulo}</label>${control}</div>`;
+    var entrada = (nombre, ejemplo) => `<input type="${nombre === 'publica' ? 'text' : 'password'}" class="form-control form-control-sm" id="${id(nombre)}" data-credencial="${nombre}" placeholder="${ejemplo}" autocomplete="new-password" spellcheck="false">`;
+    var lista = (nombre, opciones) => `<select class="form-control form-control-sm" id="${id(nombre)}" data-campo="${nombre}">${opciones}</select>`;
+
+    var llaves = `<p class="fe-ayuda">${ayuda.donde} Se guardan cifradas y no se vuelven a mostrar.</p><div class="row">
+        ${app.id === 'mercadopago' ? campo('modo', 'Tipo de credencial', lista('modo', `<option value="pruebas">Prueba (no cobra de verdad)</option><option value="produccion" ${app.conectada ? 'selected' : ''}>Producción (pagos reales)</option>`)) : ''}
+        ${ayuda.campos.map((c) => campo(c[0], c[1], entrada(c[0], c[2]), ayuda.campos.length === 1 ? 'col-12 col-md-8' : '')).join('')}</div>`;
+
+    return `<section class="fe-paso" id="app-${app.id}" data-app="${app.id}">
+        <button type="button" class="fe-paso-cabeza app-cabeza" aria-expanded="false" aria-controls="${id('cuerpo')}">
+            <span class="fe-paso-textos">
+                <span class="fe-paso-titulo">${app.nombre}</span>
+                <span class="fe-paso-detalle">${app.conectada ? appTexto((app.comercio || 'Cuenta conectada') + ' · termina en ' + app.final) : 'Recibe pagos con tu cuenta de ' + app.nombre}</span>
+            </span>
+            <span class="app-estado ${estado[0]}">${estado[1]}</span>
+            <i class="fas fa-chevron-down fe-flecha" aria-hidden="true"></i>
+        </button>
+        <div class="fe-paso-cuerpo app-cuerpo" id="${id('cuerpo')}">
+            ${app.conectada ? `<div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="${id('activo')}" data-campo="activo" ${app.activo ? 'checked' : ''}><label class="form-check-label" for="${id('activo')}">Recibir pagos con ${app.nombre}</label></div>` : ''}
+            ${app.conectada && app.prueba ? '<p class="fe-ayuda">Estás en modo de prueba: tus clientes siguen viendo solo el PDF. Para probar, abre el enlace de una factura y agrégale <b>&amp;prueba=1</b> al final.</p>' : ''}
+            ${app.conectada ? `<details class="fe-manual mt-0 pt-0 mb-3" style="border-top: 0;"><summary>Cambiar las credenciales</summary>${llaves}</details>` : '<h6>1. Tu cuenta</h6>' + llaves}
+
+            <h6>${app.conectada ? '' : '2. '}Cómo se hace el recibo</h6>
+            <div class="row">
+                ${campo('id_comprobante', 'Comprobante', lista('id_comprobante', appOpciones(res.comprobantes, app.id_comprobante, (o) => o.codigo + ' - ' + o.nombre)))}
+                ${campo('id_forma_pago', 'Forma de pago', lista('id_forma_pago', appOpciones(res.formas_pago, app.id_forma_pago, (o) => o.nombre)))}
+                ${campo('id_cuenta_anticipo', 'Anticipos, si sobra dinero', lista('id_cuenta_anticipo', appOpciones(res.anticipos, app.id_cuenta_anticipo, (o) => o.cuenta + ' - ' + o.nombre)))}
+            </div>
+            <p class="fe-ayuda">${app.nombre} te deposita el valor menos su comisión. Para cuadrar con el banco, usa una forma de pago propia de ${app.nombre}.</p>
+
+            ${app.eventos_compartidos ? '<p class="fe-ayuda mb-3">Es la misma cuenta de Wompi que cobra la suscripción. Los avisos de pago ya llegan: no cambies la URL de eventos en Wompi.</p>' : ''}
+            ${app.url_eventos ? `<details class="fe-manual mb-3"><summary>Aviso inmediato de pagos (opcional)${app.con_eventos ? ' · configurado' : ''}</summary>
+                <p class="fe-ayuda">Sin esto, los pagos se confirman cuando el cliente vuelve o cada 5 minutos. Wompi acepta una sola URL de eventos por cuenta: si ya la usas en tu tienda web, no la cambies.</p>
+                <span class="form-control-label">URL de eventos para pegar en Wompi</span><code class="app-url">${appTexto(app.url_eventos)}</code>
+                <div class="row">${campo('eventos', 'Secreto de eventos', entrada('eventos', app.con_eventos ? 'Guardado. Pega otro para cambiarlo' : 'prod_events_...'), 'col-12 col-md-8')}</div></details>` : ''}
+
+            <div class="app-acciones">
+                <button type="button" class="btn btn-primary mb-0 app-guardar" id="${id('guardar')}">${app.conectada ? 'Guardar cambios' : 'Conectar ' + app.nombre}</button>
+                ${app.conectada ? '<button type="button" class="fe-enlace app-quitar">Desconectar</button>' : ''}
+            </div>
+        </div>
+    </section>`;
+}
+
+function appCobros(cobros) {
+    if (!cobros.length) return '';
+
+    return '<h6 class="mt-4">Últimos pagos</h6><div class="table-responsive"><table class="app-tabla"><thead><tr><th>Fecha</th><th>Cliente</th><th class="num">Valor</th><th>Recibo</th></tr></thead><tbody>' + cobros.map((c) => {
+        var recibo = c.contable === 'pendiente' ? `<button type="button" class="fe-enlace app-contabilizar" data-id="${c.id}">Crear recibo</button><small>${appTexto(c.error || 'Pendiente')}</small>`
+            : c.contable === 'prueba' ? 'No aplica (prueba)'
+            : c.estado === 'anulado' ? 'Pago anulado' + (c.con_recibo ? '<small>Anula también el recibo</small>' : '')
+            : 'Creado';
+        return `<tr><td>${appTexto(c.fecha)}</td><td>${appTexto(c.cliente)}</td><td class="num">$ ${Number(c.valor).toLocaleString('es-CO')}<br>${appTexto(c.pasarela)}</td><td>${recibo}</td></tr>`;
+    }).join('') + '</tbody></table></div>';
+}
+
+function appAbrir(app) {
+    var $app = $('#app-' + app);
+    var abrir = !$app.hasClass('abierto');
+    $('#app-lista .fe-paso').removeClass('abierto').find('.app-cabeza').attr('aria-expanded', 'false');
+    $app.toggleClass('abierto', abrir).find('.app-cabeza').attr('aria-expanded', String(abrir));
+}
+
+$(document).on('click', '.app-cabeza', function () {
+    appAbrir($(this).closest('[data-app]').data('app'));
+});
+
+$(document).on('click', '.app-guardar', function () {
+    var $app = $(this).closest('[data-app]');
+    var app = $app.data('app');
+    var boton = '#' + this.id;
+    var data = { activo: true, credenciales: {} };
+
+    $app.find('[data-campo]').each(function () { data[$(this).data('campo')] = this.type === 'checkbox' ? this.checked : this.value; });
+    $app.find('[data-credencial]').each(function () { if (this.value.trim()) data.credenciales[$(this).data('credencial')] = this.value.trim(); });
+
+    feBoton(boton, true);
+    $.ajax({ url: base_url + 'aplicaciones/' + app, method: 'PUT', data: JSON.stringify(data), headers: headers, dataType: 'json' }).done((res) => {
+        agregarToast('exito', 'Aplicaciones', res.message, true);
+        appCargar(app);
+    }).fail((err) => {
+        feBoton(boton, false);
+        feMostrarError(err, 'No se pudo guardar');
+    });
+});
+
+$(document).on('click', '.app-quitar', function () {
+    var app = $(this).closest('[data-app]').data('app');
+    if (!confirm('¿Desconectar esta cuenta? Se borran sus credenciales y los pagos que estén en curso ya no se confirmarán solos. Si solo quieres dejar de cobrar, apágala.')) return;
+
+    $.ajax({ url: base_url + 'aplicaciones/' + app, method: 'DELETE', headers: headers, dataType: 'json' })
+        .done((res) => { agregarToast('exito', 'Aplicaciones', res.message, true); appCargar(); })
+        .fail((err) => feMostrarError(err, 'No se pudo desconectar'));
+});
+
+$(document).on('click', '.app-contabilizar', function () {
+    var $btn = $(this).prop('disabled', true);
+    $.ajax({ url: base_url + 'aplicaciones/cobros/' + $btn.data('id') + '/contabilizar', method: 'POST', headers: headers, dataType: 'json' })
+        .done((res) => agregarToast('exito', 'Aplicaciones', res.message, true))
+        .fail((err) => feMostrarError(err, 'No se pudo crear el recibo'))
+        .always(() => appCargar());
 });

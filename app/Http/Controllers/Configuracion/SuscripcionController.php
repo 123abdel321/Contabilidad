@@ -12,11 +12,11 @@ use Illuminate\Support\Facades\Validator;
 use App\Http\Controllers\Traits\BegDocumentHelpersTrait;
 use App\Http\Controllers\Traits\BegReCaptchaValidate2Trait;
 // SERVICES
-use App\Http\Services\SuscripcionService;
-use App\Http\Services\VentaSuscripcionService;
+use App\Http\Services\PagoSuscripcionService;
 use App\Http\Services\SuscripcionPagoLinkService;
 // HELPERS
 use App\Helpers\Wompi;
+use App\Helpers\Pasarelas\PasarelaException;
 // MODELS
 use App\Models\User;
 use App\Models\Empresas\Empresa;
@@ -24,7 +24,6 @@ use App\Models\Empresas\UsuarioEmpresa;
 use App\Models\Empresas\UsuarioPermisos;
 use App\Models\Empresas\PagosSuscripcion;
 use App\Models\Empresas\EmpresaSuscripcion;
-use App\Models\Empresas\SuscripcionPagoLink;
 use App\Models\Empresas\ComponentesSuscripcion;
 use App\Models\Empresas\EmpresaComponentesSuscripcion;
 
@@ -628,21 +627,12 @@ class SuscripcionController extends Controller
         }
 
         try {
-            $reference     = $request->get('reference');
-            $amountInCents = (int) $request->get('amount_in_cents');
-            $currency      = 'COP';
-            $secret        = config('services.wompi.integrity_secret');
-
-            if (!$secret) {
-                throw new Exception('Integrity secret no configurado en el .env');
-            }
-
-            $rawString = $reference . $amountInCents . $currency . $secret;
-            $signature = hash('sha256', $rawString);
-
             return response()->json([
                 'success'   => true,
-                'signature' => $signature,
+                'signature' => app(PagoSuscripcionService::class)->firmar(
+                    $request->get('reference'),
+                    (int) $request->get('amount_in_cents')
+                ),
             ]);
 
         } catch (Exception $e) {
@@ -717,7 +707,7 @@ class SuscripcionController extends Controller
 
             $detalleJson = json_encode([
                 'componentes' => $detalleComponentes,
-                'meses'       => $meses,
+                'meses'       => $desglose['meses'], // en mora pueden ser más de los pedidos: se cobran y se aplican los mismos
                 'desglose'    => $desglose,
                 'reference'   => $reference,
             ]);
@@ -771,232 +761,42 @@ class SuscripcionController extends Controller
             ], 422);
         }
 
+        // Durante el registro el usuario aún no tiene empresa asociada: se busca la que está instalando
+        $user      = $request->user();
+        $idEmpresa = $user->id_empresa ?: Empresa::where('id_usuario_owner', $user->id)
+            ->where('estado', 5)
+            ->orderBy('id', 'desc')
+            ->value('id');
+
+        $pago = $idEmpresa
+            ? PagosSuscripcion::where('id', $request->get('pago_id'))->where('id_empresa', $idEmpresa)->first()
+            : null;
+
+        return $this->confirmarPago($request, $pago);
+    }
+
+    /** Respuesta común de los dos reconciliar: el estado siempre sale de Wompi. */
+    private function confirmarPago(Request $request, ?PagosSuscripcion $pago)
+    {
         try {
-            DB::connection('clientes')->beginTransaction();
+            if (!$pago) throw new PasarelaException('Pago no encontrado.');
 
-            $user = $request->user();
-
-            // 🔑 Obtener la empresa: primero intentar por user->id_empresa, sino por owner en estado 5
-            $idEmpresa = $user->id_empresa;
-            $empresa = null;
-            if (!$idEmpresa) {
-                $empresa = Empresa::where('id_usuario_owner', $user->id)
-                    ->where('estado', 5)
-                    ->orderBy('id', 'desc')
-                    ->first();
-
-                if ($empresa) {
-                    $idEmpresa = $empresa->id;
-                }
-            } else {
-                $empresa = Empresa::where('id', $user->id_empresa)->first();
-            }
-
-            if (!$idEmpresa) {
-                throw new Exception('No hay empresa asociada al usuario.');
-            }
-
-            $pago = PagosSuscripcion::where('id', $request->get('pago_id'))
-                ->where('id_empresa', $idEmpresa)
-                ->first();
-
-            if (!$pago) {
-                throw new Exception('Pago no encontrado.');
-            }
-
-            $estadoAnterior = (int) $pago->estado;
-
-
-            $wompi = new Wompi();
-
-            if ($request->get('transaction_id')) {
-                $transaccion = $wompi->obtenerTransaccion($request->get('transaction_id'));
-            } else {
-                $transaccion = $wompi->buscarTransaccionPorReference($pago->token_db);
-            }
-
-            if (!$transaccion->success) {
-                throw new Exception('No se pudo consultar la transacción en Wompi: ' . $transaccion->message);
-            }
-
-            $data = $transaccion->data;
-
-            if (isset($data[0])) {
-                $data = $data[0];
-            }
-
-            $estadoWompi = $data['status'] ?? 'UNKNOWN';
-            $estadoPago = 2;
-            if ($estadoWompi === 'APPROVED') $estadoPago = 1;
-            elseif (in_array($estadoWompi, ['DECLINED', 'VOIDED', 'ERROR'])) $estadoPago = 0;
-
-            $detalle = json_decode($pago->detalle_json, true) ?: [];
-
-            $detalle['wompi_transaction_id'] = $data['id'] ?? null;
-            $detalle['wompi_status'] = $estadoWompi;
-            $detalle['metodo_pago'] = $data['payment_method']['type'] ?? 'Tarjeta';
-
-            $pago->detalle_json = json_encode($detalle);
-            $pago->estado = $estadoPago;
-
-            if (!empty($data['id'])) {
-                $pago->token_db = $data['id'];
-            }
-
-            $pago->save();
-            
-            if ($estadoPago === 1 && $estadoAnterior !== 1) {
-                $suscripcion = EmpresaSuscripcion::where('id_empresa', $idEmpresa)
-                    ->where('estado', '1')
-                    ->first();
-
-                $paymentSourceId = $request->get('payment_source_id')
-                    ?? ($data['payment_source_id'] ?? null);
-
-                if ($suscripcion && $paymentSourceId) {
-                    $suscripcion->id_forma_pago = $paymentSourceId;
-                    $suscripcion->save();
-                }
-
-                $meses = (int) ($detalle['meses'] ?? 1);
-                if ($meses < 1) $meses = 1;
-
-                $componentes = EmpresaComponentesSuscripcion::where('id_empresa', $idEmpresa)
-                    ->where('id_empresa_suscripcion', $suscripcion->id ?? 0)
-                    ->has('componente')
-                    ->get();
-
-                $hoy = Carbon::now()->startOfDay();
-
-                foreach ($componentes as $c) {
-                    $fechaVencimiento = $c->fecha_siguiente_cobro
-                        ? Carbon::parse($c->fecha_siguiente_cobro)->startOfDay()
-                        : null;
-
-                    $esVencido           = $fechaVencimiento && $fechaVencimiento->lt($hoy);
-                    $esPorVencerMismoMes = $fechaVencimiento && !$esVencido && $fechaVencimiento->isSameMonth($hoy);
-                    $esNuevo             = !$fechaVencimiento;
-                    $esActivo            = $fechaVencimiento && !$esVencido && !$esPorVencerMismoMes;
-
-                    if ($esActivo) {
-                        // ═══════════════════════════════════════════════════
-                        // CASO 2: ACTIVO
-                        // fecha_inicio_suscripcion NO se modifica
-                        // fecha_siguiente_cobro avanza N meses
-                        // ═══════════════════════════════════════════════════
-                        $nuevaFechaCobro = $fechaVencimiento->copy()->addMonthsNoOverflow($meses);
-                        $c->fecha_siguiente_cobro = $nuevaFechaCobro->format('Y-m-d');
-                    } elseif ($esVencido) {
-                        // ═══════════════════════════════════════════════════
-                        // CASO 1: VENCIDO
-                        // Cobra 1 mes completo (o N meses completos)
-                        // ═══════════════════════════════════════════════════
-                        $montoMesActual  = round($precioMensualTotal, 2);
-                        $montoMesesExtra = round($precioMensualTotal * ($meses - 1), 2);
-
-                        $diasDelMes    = 30;
-                        $diasRestantes = 30;
-
-                        $labelMesActual = 'Mes vencido (completo)';
-                    } elseif ($esPorVencerMismoMes) {
-                        // ═══════════════════════════════════════════════════
-                        // CASO 4: POR VENCER EN EL MISMO MES
-                        // fecha_inicio_suscripcion = hoy
-                        // fecha_siguiente_cobro = último día del mes actual + (N-1) meses
-                        // ═══════════════════════════════════════════════════
-                        $c->fecha_inicio_suscripcion = $hoy->format('Y-m-d');
-
-                        $c->fecha_siguiente_cobro = $hoy->copy()
-                            ->endOfMonth()
-                            ->addMonthsNoOverflow($meses - 1)
-                            ->format('Y-m-d');
-                    } else {
-                        // ═══════════════════════════════════════════════════
-                        // CASO 3: NUEVO
-                        // fecha_inicio_suscripcion = hoy
-                        // fecha_siguiente_cobro = último día del mes actual + (N-1) meses
-                        // ═══════════════════════════════════════════════════
-                        $c->fecha_inicio_suscripcion = $hoy->format('Y-m-d');
-
-                        $c->fecha_siguiente_cobro = $hoy->copy()
-                            ->endOfMonth()
-                            ->addMonthsNoOverflow($meses - 1)
-                            ->format('Y-m-d');
-                    }
-
-                    $c->save();
-                }
-
-                // Recalcular precio total de la suscripción
-                $totalComponentes = 0;
-                foreach ($componentes as $c) {
-                    $cant = max(1, (int) ($c->cantidad ?? 1));
-                    $desc = (float) ($c->descuento ?? 0);
-                    $totalComponentes += ((float) $c->precio - $desc) * $cant;
-                }
-                if ($suscripcion) {
-                    $suscripcion->precio = $totalComponentes;
-                    $suscripcion->save();
-                }
-
-                // 🔑 Activar la empresa: 5 → 1 y asociar al usuario
-                $empresa = Empresa::where('id', $idEmpresa)->first();
-
-                if ($empresa && $empresa->estado == 5) {
-                    // Asociar la empresa al usuario (para el middleware)
-                    $user->id_empresa  = $empresa->id;
-                    $user->has_empresa = $empresa->token_db;
-                    $user->save();
-
-                    DB::connection('clientes')->commit();
-
-                    ProcessProvisionedDatabase::dispatch(
-                        $empresa->id,
-                        'empresas_generales',
-                        $user->remember_token
-                    );
-
-                    \Log::info('Provisión de BD despachada para empresa ' . $empresa->id);
-                }
-
-                DB::connection('clientes')->commit();
-
-                // ═══════════════════════════════════════════════════════
-                // 🔑 GENERAR VENTA EN LA BD DEL EMISOR
-                // ═══════════════════════════════════════════════════════
-                try {
-                    \Log::info('Procensando venta en PORTAFOLIO ERP');
-                    app(VentaSuscripcionService::class)->generarVentaDesdePago($pago);
-                } catch (\Throwable $e) {
-                    \Log::error('Error generando venta suscripción (panel)', [
-                        'pago_id' => $pago->id,
-                        'error'   => $e->getMessage(),
-                    ]);
-                }
-
-                return response()->json([
-                    'success'      => true,
-                    'estado'       => $estadoPago,
-                    'wompi_status' => $estadoWompi,
-                    'message'      => 'Pago reconciliado correctamente.',
-                ]);
-            }
-
-            DB::connection('clientes')->rollback();
+            $r = app(PagoSuscripcionService::class)->confirmar($pago, $request->get('transaction_id'));
 
             return response()->json([
                 'success'      => true,
-                'estado'       => $estadoPago,
-                'wompi_status' => $estadoWompi,
-                'message'      => 'Pago reconciliado correctamente.',
+                'estado'       => $r['estado'],
+                'wompi_status' => $r['wompi_status'],
+                'message'      => ['El pago fue rechazado.', 'Pago confirmado.', 'El pago sigue en proceso.'][$r['estado']],
             ]);
 
-        } catch (Exception $e) {
-            DB::connection('clientes')->rollback();
+        } catch (PasarelaException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            \Log::error('[Suscripción] No se pudo confirmar el pago', ['pago' => $pago->id ?? null, 'error' => $e->getMessage()]);
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
-                'line' => $e->getLine(),
+                'message' => 'No pudimos confirmar el pago. Si ya pagaste, no vuelvas a hacerlo: lo revisaremos.',
             ], 422);
         }
     }
@@ -2152,7 +1952,6 @@ class SuscripcionController extends Controller
             'meses'                => 'required|integer|min:1|max:24',
             'componentes'          => 'required|array|min:1',
             'componentes.*.id'     => 'required|integer',
-            'componentes.*.precio' => 'required|numeric|min:0',
         ];
 
         $validator = Validator::make($request->all(), $rules, $this->messages);
@@ -2206,20 +2005,15 @@ class SuscripcionController extends Controller
             $totalMensual = 0;
             $componentesDetalle = [];
 
-            foreach ($request->get('componentes') as $c) {
-                $componente = ComponentesSuscripcion::find($c['id']);
-
-                if (!$componente) continue;
-
-                $precio = (float) $c['precio'];
-                $totalMensual += $precio;
+            foreach (app(PagoSuscripcionService::class)->modulos($request->get('componentes')) as $c) {
+                $totalMensual += $c['precio'];
 
                 EmpresaComponentesSuscripcion::create([
                     'id_empresa'               => $idEmpresa,
                     'id_empresa_suscripcion'   => $suscripcion->id,
-                    'id_componente'            => $componente->id,
+                    'id_componente'            => $c['id_componente'],
                     'cantidad'                 => 1,
-                    'precio'                   => $precio,
+                    'precio'                   => $c['precio'],
                     'descuento'                => 0,
                     'fecha_inicio_suscripcion' => null,
                     'fecha_siguiente_cobro'    => null,
@@ -2227,11 +2021,7 @@ class SuscripcionController extends Controller
                     'updated_by'               => $user->id,
                 ]);
 
-                $componentesDetalle[] = [
-                    'nombre'   => $componente->nombre,
-                    'precio'   => $precio,
-                    'cantidad' => 1,
-                ];
+                $componentesDetalle[] = $c;
             }
 
             // 🔑 Calcular desglose
@@ -2250,7 +2040,7 @@ class SuscripcionController extends Controller
 
             $detalleJson = json_encode([
                 'componentes' => $componentesDetalle,
-                'meses'       => $meses,
+                'meses'       => $desglose['meses'], // en mora pueden ser más de los pedidos: se cobran y se aplican los mismos
                 'desglose'    => $desglose,
                 'reference'   => $reference,
             ]);
@@ -2292,7 +2082,6 @@ class SuscripcionController extends Controller
             'meses'                => 'required|integer|min:1|max:24',
             'componentes'          => 'required|array|min:1',
             'componentes.*.id'     => 'required|integer',
-            'componentes.*.precio' => 'required|numeric|min:0',
         ];
 
         $validator = Validator::make($request->all(), $rules, $this->messages);
@@ -2306,10 +2095,7 @@ class SuscripcionController extends Controller
 
         try {
             $meses  = (int) $request->get('meses');
-            $precio = 0;
-            foreach ($request->get('componentes') as $c) {
-                $precio += (float) $c['precio'];
-            }
+            $precio = array_sum(array_column(app(PagoSuscripcionService::class)->modulos($request->get('componentes')), 'precio'));
 
             $desglose = $this->calcularDesglosePago(null, null, $meses, $precio);
 
@@ -2520,7 +2306,6 @@ class SuscripcionController extends Controller
             'meses'                     => 'required|integer|min:1|max:24',
             'componentes_extra'         => 'nullable|array',
             'componentes_extra.*.id'    => 'required_with:componentes_extra|integer',
-            'componentes_extra.*.precio'=> 'required_with:componentes_extra|numeric|min:0',
         ];
 
         $validator = Validator::make($request->all(), $rules, $this->messages);
@@ -2545,10 +2330,7 @@ class SuscripcionController extends Controller
                 ->first();
 
             // Sumar precio de los extras
-            $precioExtra = 0;
-            foreach ($request->get('componentes_extra', []) as $c) {
-                $precioExtra += (float) $c['precio'];
-            }
+            $precioExtra = array_sum(array_column(app(PagoSuscripcionService::class)->modulos($request->get('componentes_extra') ?? []), 'precio'));
 
             $desglose = $this->calcularDesglosePago(
                 $empresa->id,
@@ -2574,7 +2356,6 @@ class SuscripcionController extends Controller
             'meses'                     => 'required|integer|min:1|max:24',
             'componentes_extra'         => 'nullable|array',
             'componentes_extra.*.id'    => 'required_with:componentes_extra|integer',
-            'componentes_extra.*.precio'=> 'required_with:componentes_extra|numeric|min:0',
         ];
 
         $validator = Validator::make($request->all(), $rules, $this->messages);
@@ -2603,13 +2384,10 @@ class SuscripcionController extends Controller
                 ->where('estado', '1')
                 ->first();
 
-            $extra = $request->get('componentes_extra', []);
+            $extra = app(PagoSuscripcionService::class)->modulos($request->get('componentes_extra') ?? []);
 
             // 🔑 Precio mensual de los componentes EXTRA (nuevos)
-            $precioExtraMensual = 0;
-            foreach ($extra as $c) {
-                $precioExtraMensual += (float) $c['precio'];
-            }
+            $precioExtraMensual = array_sum(array_column($extra, 'precio'));
 
             // 🔑 CÁLCULO ÚNICO — el desglose ya incluye base + extras
             $desglose = $this->calcularDesglosePago(
@@ -2647,26 +2425,14 @@ class SuscripcionController extends Controller
                 }
             }
 
-            foreach ($extra as $c) {
-                $comp = ComponentesSuscripcion::find($c['id']);
-                if (!$comp) continue;
-
-                $detalleComponentes[] = [
-                    'id_componente' => $comp->id,
-                    'nombre'        => $comp->nombre,
-                    'precio'        => (float) $c['precio'],
-                    'cantidad'      => 1,
-                    'descuento'     => 0,
-                    'es_nuevo'      => true,
-                ];
-            }
+            $detalleComponentes = array_merge($detalleComponentes, $extra);
 
             // ── Referencia única para Wompi ──
             $reference = 'PUB_' . $idEmpresa . '_' . time() . '_' . rand(1000, 9999);
 
             $detalleJson = json_encode([
                 'componentes' => $detalleComponentes,
-                'meses'       => $meses,
+                'meses'       => $desglose['meses'], // en mora pueden ser más de los pedidos: se cobran y se aplican los mismos
                 'desglose'    => $desglose,   // 🔑 ya viene todo calculado
                 'reference'   => $reference,
                 'token_link'  => $request->get('token'),
@@ -2712,14 +2478,14 @@ class SuscripcionController extends Controller
      * POST /api/pago-publico/reconciliar
      * Body: { pago_id, transaction_id, reference, payment_source_id }
      *
-     * Misma lógica que wompiReconciliarPago pero sin depender del user.
+     * Igual que wompiReconciliarPago, pero sin sesión.
      */
     public function pagoPublicoReconciliar(Request $request)
     {
         $rules = [
             'pago_id'           => 'required|integer',
             'transaction_id'    => 'nullable|string',
-            'reference'         => 'nullable|string',
+            'reference'         => 'required|string',
             'payment_source_id' => 'nullable',
         ];
 
@@ -2732,99 +2498,11 @@ class SuscripcionController extends Controller
             ], 422);
         }
 
-        try {
-            DB::connection('clientes')->beginTransaction();
+        // Aquí no hay sesión: además del número del pago hay que conocer su referencia
+        $pago = app(PagoSuscripcionService::class)->porReferencia($request->get('reference'));
+        if ($pago && $pago->id !== (int) $request->get('pago_id')) $pago = null;
 
-            // lockForUpdate: evita que webhook y reconciliar apliquen el mismo pago a la vez
-            $pago = PagosSuscripcion::where('id', $request->get('pago_id'))
-                ->lockForUpdate()
-                ->first();
-
-            if (!$pago) {
-                throw new Exception('Pago no encontrado.');
-            }
-
-            $empresa = Empresa::find($pago->id_empresa);
-
-            if (!$empresa) {
-                throw new Exception('Empresa no encontrada.');
-            }
-
-            // Consultar Wompi
-            $wompi = new Wompi();
-
-            if ($request->get('transaction_id')) {
-                $transaccion = $wompi->obtenerTransaccion($request->get('transaction_id'));
-            } else {
-                $transaccion = $wompi->buscarTransaccionPorReference($pago->token_db);
-            }
-
-            if (!$transaccion->success) {
-                throw new Exception('No se pudo consultar la transacción: ' . $transaccion->message);
-            }
-
-            $data = $transaccion->data;
-            if (isset($data[0])) $data = $data[0];
-
-            $estadoWompi = $data['status'] ?? 'UNKNOWN';
-            $estadoPago  = 2;
-            if ($estadoWompi === 'APPROVED') $estadoPago = 1;
-            elseif (in_array($estadoWompi, ['DECLINED', 'VOIDED', 'ERROR'])) $estadoPago = 0;
-
-            $detalle = json_decode($pago->detalle_json, true) ?: [];
-            $detalle['wompi_transaction_id'] = $data['id'] ?? null;
-            $detalle['wompi_status']         = $estadoWompi;
-            $detalle['metodo_pago']          = $data['payment_method']['type'] ?? 'Tarjeta';
-
-            $estadoAnterior = (int) $pago->estado;
-
-            $pago->detalle_json = json_encode($detalle);
-            $pago->estado       = $estadoPago;
-            if (!empty($data['id'])) $pago->token_db = $data['id'];
-            $pago->save();
-
-            if ($estadoPago === 1 && $estadoAnterior !== 1) {
-
-                // Fechas, módulos nuevos y precio: misma lógica que el webhook
-                app(SuscripcionService::class)->aplicarPagoASuscripcion($pago, $detalle);
-
-                // Marcar el link como usado
-                $tokenLink = $detalle['token_link'] ?? null;
-                if ($tokenLink) {
-                    $link = SuscripcionPagoLink::where('token', $tokenLink)->first();
-                    if ($link) {
-                        $link->marcarComoUsado();
-                    }
-                }
-
-                // Venta en la BD del emisor
-                try {
-                    app(VentaSuscripcionService::class)->generarVentaDesdePago($pago);
-                } catch (\Throwable $e) {
-                    \Log::error('Error generando venta suscripción (público)', [
-                        'pago_id' => $pago->id,
-                        'error'   => $e->getMessage(),
-                    ]);
-                }
-            }
-
-            DB::connection('clientes')->commit();
-
-            return response()->json([
-                'success'      => true,
-                'estado'       => $estadoPago,
-                'wompi_status' => $estadoWompi,
-                'message'      => 'Pago reconciliado.',
-            ]);
-
-        } catch (Exception $e) {
-            DB::connection('clientes')->rollback();
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-                'line'    => $e->getLine(),
-            ], 422);
-        }
+        return $this->confirmarPago($request, $pago);
     }
 
     private function resolverNeeds(User $user): ?string

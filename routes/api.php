@@ -78,6 +78,8 @@ use App\Http\Controllers\Sistema\ArchivosCacheController;
 //CONFIGURACION
 use App\Http\Controllers\Configuracion\EntornoController;
 use App\Http\Controllers\Configuracion\FacturacionElectronicaController;
+use App\Http\Controllers\Configuracion\AplicacionesController;
+use App\Http\Controllers\Pagos\PagoDocumentoController;
 use App\Http\Controllers\Configuracion\EmpresaController;
 use App\Http\Controllers\Configuracion\UsuariosController;
 use App\Http\Controllers\Configuracion\ReunionesController;
@@ -106,6 +108,12 @@ Route::post('register-api-token', 'App\Http\Controllers\InstaladorController@cre
 // REGISTRO PÚBLICO — FASE 1
 Route::post('register-crear-cuenta',   'App\Http\Controllers\Configuracion\SuscripcionController@registerCrearCuenta');
 Route::post('wompi/webhook', [WompiWebhookController::class, 'handle'])->name('wompi.webhook');
+
+// Avisos de pago de la cuenta de cada empresa. Llegan de pocas IP para todas: cupo propio.
+Route::prefix('pagos')->controller(PagoDocumentoController::class)->withoutMiddleware('throttle:api')->middleware('throttle:600,1,avisos-pago')->group(function () {
+    Route::post('wompi/{empresa}', 'avisoWompi')->whereNumber('empresa');
+    Route::post('mercadopago/{empresa}', 'avisoMercadoPago')->whereNumber('empresa');
+});
 
 Route::post('public-event', function (Request $request) {
     event(new PrivateMessage(['mensaje' => 'hola mundo', 'id_usuario' => 1]));
@@ -733,6 +741,13 @@ Route::group(['middleware' => ['auth:sanctum']], function() {
             Route::post('enlace', 'enlace');
             Route::post('automatica', 'automatica');
             Route::put('dian', 'configurar');
+        });
+        //APLICACIONES - PASARELAS DE PAGO DE LA EMPRESA
+        Route::prefix('aplicaciones')->controller(AplicacionesController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::put('{pasarela}', 'guardar');
+            Route::delete('{pasarela}', 'quitar');
+            Route::post('cobros/{id}/contabilizar', 'contabilizar')->whereNumber('id');
         });
         //ARCHIVOS
         Route::controller(ArchivosCacheController::class)->group(function () {

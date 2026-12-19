@@ -76,6 +76,7 @@
 
     <!-- WOMPI -->
     <script src="https://checkout.wompi.co/widget.js"></script>
+    <script>window.WOMPI_PUBLIC_KEY = @json(config('services.wompi.public_key'));</script>
 
     <!-- SISTEMA -->
     <script src="assets/js/login.js?v={{ config('app.version') }}"></script>

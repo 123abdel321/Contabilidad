@@ -52,6 +52,13 @@ return [
                 ? 'https://sandbox.wompi.co/v1'
                 : 'https://production.wompi.co/v1',
     ],
+    // Pagos en línea de las empresas (Entorno → Aplicaciones)
+    'pagos' => [
+        // Con llaves de prueba nadie paga de verdad: solo en local se hace el recibo
+        'contabilizar_pruebas' => env('PAGOS_CONTABILIZAR_PRUEBAS', env('APP_ENV') === 'local'),
+        // Los enlaces enviados antes de la firma solo dejan pagar su factura. true: muestran toda la deuda del cliente
+        'enlaces_viejos_completos' => env('PAGOS_ENLACES_VIEJOS_COMPLETOS', false),
+    ],
     'suscripcion_venta' => [
         'token_db'      => env('SUSCRIPCION_VENTA_TOKEN_DB'),
         'id_bodega'     => env('SUSCRIPCION_VENTA_ID_BODEGA'),

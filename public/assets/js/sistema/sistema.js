@@ -12,11 +12,13 @@ if (host.includes("app.portafolioerp.com")) {
 } else if (host.includes("test.portafolioerp.com")) {
     base_url = "https://test.portafolioerp.com/api/";
     base_web = "https://test.portafolioerp.com/";
-    base_url_eco = "https://eco.portafolioerp.com/api/";
+    // base_url_eco = "https://eco.portafolioerp.com/api/";
+    base_url_eco = "http://127.0.0.1:8989/api/";
 } else if (host.includes("localhost:8000")) {
     base_url = 'http://localhost:8000/api/';
     base_web = 'http://localhost:8000/';
-    base_url_eco = "https://eco.portafolioerp.com/api/";
+    // base_url_eco = "https://eco.portafolioerp.com/api/";
+    base_url_eco = "http://127.0.0.1:8989/api/";
 }
 
 const pusher = new Pusher('95252a904d7ad78656ac', { cluster: 'us2' });
@@ -593,7 +595,7 @@ const lenguajeDatatable = {
                 <i class="fas fa-search"></i>
             </div>
             <h4>Sin resultados</h4>
-            <p>No encontramos coincidencias. Prueba con otros términos de búsqueda.</p>
+            <p>Prueba con otros términos de búsqueda.</p>
         </div>`,
     "sEmptyTable": `${estilosVacio}
         <div class="dt-empty-state">

@@ -41,6 +41,12 @@ class SuscripcionService
         $meses = max(1, (int) ($detalle['meses'] ?? 1));
         $hoy   = Carbon::now()->startOfDay();
 
+        // En el registro se puede volver a elegir módulos: quedan los de ESTE pago, no los de otro intento
+        $pagados = array_column($detalle['componentes'] ?? [], 'id_componente');
+        if ((int) $empresa->estado === 5 && $pagados) {
+            EmpresaComponentesSuscripcion::where('id_empresa', $idEmpresa)->whereNotIn('id_componente', $pagados)->delete();
+        }
+
         $actuales = EmpresaComponentesSuscripcion::where('id_empresa', $idEmpresa)
             ->where('id_empresa_suscripcion', $suscripcion->id)
             ->has('componente')

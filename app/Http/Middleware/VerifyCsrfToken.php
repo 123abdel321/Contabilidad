@@ -17,6 +17,7 @@ class VerifyCsrfToken extends Middleware
         'api/pedido',
         'api/pedido/*',
         'api/wompi/webhook*',
+        'api/pagos/*',
         'ventas-acuse-recibo/procesar',
         'ventas-acuse-recibo',
     ];

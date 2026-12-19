@@ -69,6 +69,19 @@
     .entorno .fe-manual summary { font-size: .8125rem; font-weight: 600; color: var(--ent-suave); cursor: pointer; }
     .entorno .fe-manual[open] summary { margin-bottom: .75rem; }
 
+    .entorno .app-estado { flex: none; padding: .2rem .65rem; border-radius: 99px; font-size: .75rem; font-weight: 700; background: #eef1f7; color: var(--ent-suave); }
+    .entorno .app-estado.ok { background: #d1fae5; color: #065f46; }
+    .entorno .app-estado.aviso { background: #fef3c7; color: #92400e; }
+    .entorno .app-cuerpo { padding-left: 1rem; }
+    .entorno .app-cuerpo h6 { margin: .25rem 0 .5rem; font-size: .875rem; color: var(--ent-texto); }
+    .entorno .app-url { display: block; margin-bottom: .5rem; padding: .5rem .75rem; border-radius: .5rem; background: #f4f6fa; font-size: .8125rem; color: var(--ent-texto); overflow-wrap: anywhere; user-select: all; }
+    .entorno .app-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+    .entorno .app-tabla { width: 100%; font-size: .8125rem; color: var(--ent-texto); }
+    .entorno .app-tabla th { background: none !important; padding: .5rem .5rem .5rem 0; font-weight: 600; color: var(--ent-suave); border-bottom: 1px solid var(--ent-borde); }
+    .entorno .app-tabla td { padding: .6rem .5rem .6rem 0; border-bottom: 1px solid var(--ent-borde); vertical-align: top; }
+    .entorno .app-tabla .num { text-align: right; white-space: nowrap; }
+    .entorno .app-tabla small { display: block; color: #b45309; }
+
     @media (max-width: 575px) {
         .entorno .tab-content { padding: 1rem .75rem; }
         .entorno .fe-paso-cuerpo { padding-left: 1rem; }
@@ -98,6 +111,9 @@
                     </li>
                     <li class="nav-item" role="presentation">
                         <button class="tab-porta-15px nav-link" id="fe-habilitacion-tab" data-bs-toggle="tab" data-bs-target="#fe-habilitacion" type="button" role="tab" aria-controls="fe-habilitacion" aria-selected="false"><i class="fas fa-file-signature" aria-hidden="true"></i>Facturación electrónica</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="tab-porta-15px nav-link" id="aplicaciones-tab" data-bs-toggle="tab" data-bs-target="#aplicaciones" type="button" role="tab" aria-controls="aplicaciones" aria-selected="false"><i class="fas fa-plug" aria-hidden="true"></i>Aplicaciones</button>
                     </li>
                 </ul>
                 <div class="tab-content" id="myTabContent">
@@ -551,6 +567,16 @@
                                     </div>
                                 </section>
                             </div>
+                        </div>
+                    </div>
+
+                    <!-- APLICACIONES: pasarelas de pago de la empresa. Lo pinta entorno-controller.js -->
+                    <div class="tab-pane fade" id="aplicaciones" role="tabpanel" aria-labelledby="aplicaciones-tab">
+                        <div class="fe-guia">
+                            <h5 class="fe-titulo">Pagos en línea</h5>
+                            <p class="fe-subtitulo mb-3">Tus clientes abren el enlace de su factura, pagan lo que deben y el recibo se crea solo. El dinero llega a tu cuenta.</p>
+                            <div id="app-lista" aria-live="polite"><p class="fe-ayuda">Cargando...</p></div>
+                            <div id="app-cobros"></div>
                         </div>
                     </div>
 
