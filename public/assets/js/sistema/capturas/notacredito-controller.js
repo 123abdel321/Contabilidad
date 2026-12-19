@@ -13,8 +13,8 @@
  * nota-credito-movimiento conservan EXACTAMENTE el formato original
  * que espera el backend (total_devolucion, arrays crudos).
  */
-// (function (window, $) {
-//     'use strict';
+(function (window, $) {
+    'use strict';
 
     // ------------------------------------------------------------------
     // Constantes
@@ -970,4 +970,4 @@
         clearFormasPagoNotaCredito
     });
 
-// })(window, jQuery);
+})(window, jQuery);
