@@ -35,6 +35,7 @@ return [
     ],
     'eco' => [
         'email_token' => env('ECO_EMAIL_TOKEN'),
+        'registro_clave' => env('ECO_REGISTRO_CLAVE'), // = REGISTRO_CLAVE de Eco
     ],
     // API de facturación electrónica Fe2 (habilitación de empresas)
     'fe2' => [
