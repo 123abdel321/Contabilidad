@@ -157,32 +157,6 @@ use App\Models\Sistema\FacProductosBodegas;
 
 Route::get('/', fn () => view('pages.landing-page'));
 
-Route::get('/test-auxiliar-pdf', function () {
-    dd( config('services.eco.email_token'));
-    try {
-        $data = [
-            'empresa'    => \App\Models\Empresas\Empresa::first(),
-            'auxiliares' => \App\Models\Informes\InfAuxiliarDetalle::limit(10)->get(),
-            'fecha_pdf'  => now()->format('Y-m-d H:i:s'),
-            'usuario'    => 'Usuario Test',
-        ];
-
-        $html = view('pdf.informes.auxiliar.auxiliar', $data)->render();
-
-        $pdf = PDF::loadHTML($html)
-            ->setOption('enable-local-file-access', true)
-            ->setOption('no-stop-slow-scripts', true)
-            ->setOption('load-error-handling', 'ignore')
-            ->setOption('load-media-error-handling', 'ignore')
-            ->setOption('orientation', 'landscape')
-            ->setOption('page-size', 'A4');
-
-        return $pdf->download('test-auxiliar.pdf');
-    } catch (\Exception $e) {
-        dd("Error: " . $e->getMessage());
-    }
-});
-
 Auth::routes();
 
 /* =========================================================================
