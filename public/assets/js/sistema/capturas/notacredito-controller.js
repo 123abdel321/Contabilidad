@@ -1,18 +1,4 @@
-/**
- * notacredito.js  (versión refactorizada - CORREGIDA)
- *
- * Convive con ventas.js en la misma página (sistema de pestañas).
- * - IIFE con 'use strict': NO expone globales accidentales.
- * - Namespace de eventos: .notacredito (no pisa .venta).
- * - Estado en memoria (state.lineas) como fuente de verdad.
- * - Cálculos en funciones puras (calcularTotalesNotaCredito).
- * - Eventos delegados, registrados una sola vez.
- * - Datos escapados antes de insertar en HTML.
- *
- * IMPORTANTE: el payload de getProductosNotaCredito() y el ajax de
- * nota-credito-movimiento conservan EXACTAMENTE el formato original
- * que espera el backend (total_devolucion, arrays crudos).
- */
+
 (function (window, $) {
     'use strict';
 
